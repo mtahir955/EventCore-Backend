@@ -143,6 +143,7 @@ let Tenant = class Tenant {
     name;
     subDomain;
     dbName;
+    schemas;
     dbUsername;
     dbPassword;
     createdBy;
@@ -153,47 +154,51 @@ let Tenant = class Tenant {
 };
 exports.Tenant = Tenant;
 __decorate([
-    (0, typeorm_1.PrimaryGeneratedColumn)('uuid'),
+    (0, typeorm_1.PrimaryGeneratedColumn)('uuid', { name: 'id' }),
     __metadata("design:type", String)
 ], Tenant.prototype, "id", void 0);
 __decorate([
-    (0, typeorm_1.Column)({ unique: true }),
+    (0, typeorm_1.Column)({ unique: true, name: 'name' }),
     __metadata("design:type", String)
 ], Tenant.prototype, "name", void 0);
 __decorate([
-    (0, typeorm_1.Column)({ unique: true }),
+    (0, typeorm_1.Column)({ unique: true, name: 'sub_domain' }),
     __metadata("design:type", String)
 ], Tenant.prototype, "subDomain", void 0);
 __decorate([
-    (0, typeorm_1.Column)({ unique: true }),
+    (0, typeorm_1.Column)({ unique: true, name: 'db_name' }),
     __metadata("design:type", String)
 ], Tenant.prototype, "dbName", void 0);
 __decorate([
-    (0, typeorm_1.Column)(),
+    (0, typeorm_1.Column)({ name: 'schemas' }),
+    __metadata("design:type", String)
+], Tenant.prototype, "schemas", void 0);
+__decorate([
+    (0, typeorm_1.Column)({ name: 'db_username' }),
     __metadata("design:type", String)
 ], Tenant.prototype, "dbUsername", void 0);
 __decorate([
-    (0, typeorm_1.Column)(),
+    (0, typeorm_1.Column)({ name: 'db_password' }),
     __metadata("design:type", String)
 ], Tenant.prototype, "dbPassword", void 0);
 __decorate([
-    (0, typeorm_1.Column)({ nullable: true }),
+    (0, typeorm_1.Column)({ nullable: true, name: 'created_by' }),
     __metadata("design:type", String)
 ], Tenant.prototype, "createdBy", void 0);
 __decorate([
-    (0, typeorm_1.Column)({ nullable: true }),
+    (0, typeorm_1.Column)({ nullable: true, name: 'updated_by' }),
     __metadata("design:type", String)
 ], Tenant.prototype, "updatedBy", void 0);
 __decorate([
-    (0, typeorm_1.Column)({ type: 'enum', enum: TenantStatus, default: TenantStatus.ACTIVE }),
+    (0, typeorm_1.Column)({ type: 'enum', enum: TenantStatus, default: TenantStatus.ACTIVE, name: 'status' }),
     __metadata("design:type", String)
 ], Tenant.prototype, "status", void 0);
 __decorate([
-    (0, typeorm_1.CreateDateColumn)(),
+    (0, typeorm_1.CreateDateColumn)({ name: 'created_at' }),
     __metadata("design:type", typeof (_a = typeof Date !== "undefined" && Date) === "function" ? _a : Object)
 ], Tenant.prototype, "createdAt", void 0);
 __decorate([
-    (0, typeorm_1.UpdateDateColumn)(),
+    (0, typeorm_1.UpdateDateColumn)({ name: 'updated_at' }),
     __metadata("design:type", typeof (_b = typeof Date !== "undefined" && Date) === "function" ? _b : Object)
 ], Tenant.prototype, "updatedAt", void 0);
 exports.Tenant = Tenant = __decorate([

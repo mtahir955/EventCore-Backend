@@ -6,7 +6,7 @@ const tenantConnections = new Map<string, DataSource>();
 let masterConnection: DataSource | null = null;
 
 export const createTenantConnection = (configService: ConfigService) => {
-    return async (tenantId: string, schema: string = 'public'): Promise<DataSource> => {
+    return async (tenantId: string, schema: string = 'admin'): Promise<DataSource> => {
         const cacheKey = `${tenantId}-${schema}`;
         if (tenantConnections.has(cacheKey)) {
             const existing = tenantConnections.get(cacheKey)!;
@@ -66,7 +66,7 @@ async function getTenantInfoFromMasterDB(tenantId: string, configService: Config
     const masterConn = await getMasterConnection(configService);
 
     const result = await masterConn.query(`SELECT db_name, db_username, db_password, schemas
-                                           FROM tenants
+                                           FROM admin.tenants
                                            WHERE id = $1`, [tenantId],);
 
     if (result.length === 0) return null;

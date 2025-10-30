@@ -3,12 +3,14 @@ import { DataSource } from 'typeorm';
 import { User } from '../entities/user.entity';
 import { CreateUserDto } from '../dto/create-user.dto';
 import { UpdateUserDto } from '../dto/update-user.dto';
+import {ConfigService} from "@nestjs/config";
 
 @Injectable()
 export class UserService {
     constructor(
         @Inject('TENANT_CONNECTION_FACTORY')
         private readonly tenantConnectionFactory: (tenantId: string, schema?: string) => Promise<DataSource>,
+        private readonly configService: ConfigService,
     ) {}
 
     // Get all users for a tenant

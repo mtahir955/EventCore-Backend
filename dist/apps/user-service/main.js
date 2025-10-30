@@ -201,14 +201,18 @@ var __metadata = (this && this.__metadata) || function (k, v) {
 var __param = (this && this.__param) || function (paramIndex, decorator) {
     return function (target, key) { decorator(target, key, paramIndex); }
 };
+var _a;
 Object.defineProperty(exports, "__esModule", ({ value: true }));
 exports.UserService = void 0;
 const common_1 = __webpack_require__(1);
 const user_entity_1 = __webpack_require__(8);
+const config_1 = __webpack_require__(4);
 let UserService = class UserService {
     tenantConnectionFactory;
-    constructor(tenantConnectionFactory) {
+    configService;
+    constructor(tenantConnectionFactory, configService) {
         this.tenantConnectionFactory = tenantConnectionFactory;
+        this.configService = configService;
     }
     async findAll(tenantId) {
         const conn = await this.tenantConnectionFactory(tenantId, 'user');
@@ -251,7 +255,7 @@ exports.UserService = UserService;
 exports.UserService = UserService = __decorate([
     (0, common_1.Injectable)(),
     __param(0, (0, common_1.Inject)('TENANT_CONNECTION_FACTORY')),
-    __metadata("design:paramtypes", [Function])
+    __metadata("design:paramtypes", [Function, typeof (_a = typeof config_1.ConfigService !== "undefined" && config_1.ConfigService) === "function" ? _a : Object])
 ], UserService);
 
 
@@ -485,7 +489,7 @@ const user_entity_1 = __webpack_require__(8);
 const tenantConnections = new Map();
 let masterConnection = null;
 const createTenantConnection = (configService) => {
-    return async (tenantId, schema = 'public') => {
+    return async (tenantId, schema = 'admin') => {
         const cacheKey = `${tenantId}-${schema}`;
         if (tenantConnections.has(cacheKey)) {
             const existing = tenantConnections.get(cacheKey);
@@ -534,7 +538,7 @@ async function getMasterConnection(configService) {
 async function getTenantInfoFromMasterDB(tenantId, configService) {
     const masterConn = await getMasterConnection(configService);
     const result = await masterConn.query(`SELECT db_name, db_username, db_password, schemas
-                                           FROM tenants
+                                           FROM admin.tenants
                                            WHERE id = $1`, [tenantId]);
     if (result.length === 0)
         return null;

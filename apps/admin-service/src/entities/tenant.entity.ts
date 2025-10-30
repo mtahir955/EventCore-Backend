@@ -1,4 +1,4 @@
-import {Column, CreateDateColumn, Entity, PrimaryGeneratedColumn, UpdateDateColumn,} from 'typeorm';
+import {Column, CreateDateColumn, Entity, PrimaryGeneratedColumn, UpdateDateColumn} from 'typeorm';
 
 export enum TenantStatus {
     ACTIVE = 'ACTIVE', INACTIVE = 'INACTIVE',
@@ -6,25 +6,27 @@ export enum TenantStatus {
 
 @Entity({name: 'tenants', schema: 'admin'})
 export class Tenant {
-    @PrimaryGeneratedColumn('uuid') id: string;
+    @PrimaryGeneratedColumn('uuid', {name: 'id'}) id: string;
 
-    @Column({unique: true}) name: string;
+    @Column({unique: true, name: 'name'}) name: string;
 
-    @Column({unique: true}) subDomain: string;
+    @Column({unique: true, name: 'sub_domain'}) subDomain: string;
 
-    @Column({unique: true}) dbName: string;
+    @Column({unique: true, name: 'db_name'}) dbName: string;
 
-    @Column() dbUsername: string;
+    @Column({name: 'schemas'}) schemas: string;
 
-    @Column() dbPassword: string;
+    @Column({name: 'db_username'}) dbUsername: string;
 
-    @Column({nullable: true}) createdBy?: string;
+    @Column({name: 'db_password'}) dbPassword: string;
 
-    @Column({nullable: true}) updatedBy?: string;
+    @Column({nullable: true, name: 'created_by'}) createdBy?: string;
 
-    @Column({type: 'enum', enum: TenantStatus, default: TenantStatus.ACTIVE}) status: TenantStatus;
+    @Column({nullable: true, name: 'updated_by'}) updatedBy?: string;
 
-    @CreateDateColumn() createdAt: Date;
+    @Column({type: 'enum', enum: TenantStatus, default: TenantStatus.ACTIVE, name: 'status'}) status: TenantStatus;
 
-    @UpdateDateColumn() updatedAt: Date;
+    @CreateDateColumn({name: 'created_at'}) createdAt: Date;
+
+    @UpdateDateColumn({name: 'updated_at'}) updatedAt: Date;
 }
