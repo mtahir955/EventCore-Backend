@@ -6,13 +6,9 @@ export default () => ({
         username: process.env.DB_USERNAME || 'postgres',
         password: process.env.DB_PASSWORD || 'abcd1234',
         name: process.env.DB_NAME || 'eventra_main',
-    },
-    jwt: {
-        secret: process.env.JWT_SECRET,
-        expiration: process.env.JWT_EXPIRATION,
-    },
-    ports: {
-        admin: process.env.ADMIN_PORT,
-        auth: process.env.AUTH_PORT,
+    }, jwt: {
+        secret: process.env.JWT_SECRET, expiration: process.env.JWT_EXPIRATION,
+    }, ports: {
+        admin: process.env.ADMIN_PORT, auth: process.env.AUTH_PORT,
     },
 });

@@ -1,17 +1,14 @@
-import { Injectable, Inject } from '@nestjs/common';
-import { DataSource } from 'typeorm';
-import { User } from '../entities/user.entity';
-import { CreateUserDto } from '../dto/create-user.dto';
-import { UpdateUserDto } from '../dto/update-user.dto';
+import {Inject, Injectable} from '@nestjs/common';
+import {DataSource} from 'typeorm';
+import {User} from '../entities/user.entity';
+import {CreateUserDto} from '../dto/create-user.dto';
+import {UpdateUserDto} from '../dto/update-user.dto';
 import {ConfigService} from "@nestjs/config";
 
 @Injectable()
 export class UserService {
-    constructor(
-        @Inject('TENANT_CONNECTION_FACTORY')
-        private readonly tenantConnectionFactory: (tenantId: string, schema?: string) => Promise<DataSource>,
-        private readonly configService: ConfigService,
-    ) {}
+    constructor(@Inject('TENANT_CONNECTION_FACTORY') private readonly tenantConnectionFactory: (tenantId: string, schema?: string) => Promise<DataSource>, private readonly configService: ConfigService,) {
+    }
 
     // Get all users for a tenant
     async findAll(tenantId: string) {
@@ -25,7 +22,7 @@ export class UserService {
         const conn = await this.tenantConnectionFactory(tenantId, 'user');
         const repo = conn.getRepository(User);
 
-        const user = await repo.findOne({ where: { id } });
+        const user = await repo.findOne({where: {id}});
         if (!user) throw new Error(`User ${id} not found`);
         return user;
     }
@@ -44,7 +41,7 @@ export class UserService {
         const conn = await this.tenantConnectionFactory(tenantId, 'user');
         const repo = conn.getRepository(User);
 
-        const user = await repo.findOne({ where: { id } });
+        const user = await repo.findOne({where: {id}});
         if (!user) throw new Error(`User ${id} not found`);
 
         repo.merge(user, data);
@@ -56,7 +53,7 @@ export class UserService {
         const conn = await this.tenantConnectionFactory(tenantId, 'user');
         const repo = conn.getRepository(User);
 
-        const user = await repo.findOne({ where: { id } });
+        const user = await repo.findOne({where: {id}});
         if (!user) throw new Error(`User ${id} not found`);
 
         return repo.remove(user);

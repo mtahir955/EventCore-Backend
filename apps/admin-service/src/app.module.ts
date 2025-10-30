@@ -1,17 +1,14 @@
-import { Module, OnApplicationBootstrap } from '@nestjs/common';
-import { TypeOrmModule } from '@nestjs/typeorm';
-import { DataSource } from 'typeorm';
-import { ConfigModule, ConfigService } from '@nestjs/config';
-import { Tenant } from './entities/tenant.entity';
+import {Module, OnApplicationBootstrap} from '@nestjs/common';
+import {TypeOrmModule} from '@nestjs/typeorm';
+import {DataSource} from 'typeorm';
+import {ConfigModule, ConfigService} from '@nestjs/config';
+import {Tenant} from './entities/tenant.entity';
 import {TenantServiceModule} from "./tenant-service.module";
 
 @Module({
-    imports: [
-        ConfigModule.forRoot({ isGlobal: true }), // Load .env globally
+    imports: [ConfigModule.forRoot({isGlobal: true}), // Load .env globally
         TypeOrmModule.forRootAsync({
-            imports: [ConfigModule],
-            inject: [ConfigService],
-            useFactory: async (config: ConfigService) => {
+            imports: [ConfigModule], inject: [ConfigService], useFactory: async (config: ConfigService) => {
                 const dbType = config.get<'postgres'>('DB_TYPE')!;
                 const dbHost = config.get<string>('DB_HOST')!;
                 const dbPort = parseInt(config.get<string>('DB_PORT')!, 10);
@@ -22,12 +19,7 @@ import {TenantServiceModule} from "./tenant-service.module";
 
                 // Temporary connection to ensure admin schema exists
                 const tempDataSource = new DataSource({
-                    type: dbType,
-                    host: dbHost,
-                    port: dbPort,
-                    username: dbUser,
-                    password: dbPass,
-                    database: dbName,
+                    type: dbType, host: dbHost, port: dbPort, username: dbUser, password: dbPass, database: dbName,
                 });
                 await tempDataSource.initialize();
                 await tempDataSource.query(`CREATE SCHEMA IF NOT EXISTS ${schema}`);
@@ -46,12 +38,12 @@ import {TenantServiceModule} from "./tenant-service.module";
                     synchronize: true, // dev only
                 };
             },
-        }),
-        TenantServiceModule, // Import tenant module
+        }), TenantServiceModule, // Import tenant module
     ],
 })
 export class AppModule implements OnApplicationBootstrap {
-    constructor(private dataSource: DataSource) {}
+    constructor(private dataSource: DataSource) {
+    }
 
     async onApplicationBootstrap() {
         if (this.dataSource.isInitialized) {

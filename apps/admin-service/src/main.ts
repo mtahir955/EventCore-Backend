@@ -1,18 +1,16 @@
-import { ValidationPipe } from '@nestjs/common';
-import { NestFactory } from '@nestjs/core';
-import { AppModule } from './app.module';
+import {ValidationPipe} from '@nestjs/common';
+import {NestFactory} from '@nestjs/core';
+import {AppModule} from './app.module';
 
 async function bootstrap() {
     const app = await NestFactory.create(AppModule);
 
     // Enable global validation for DTOs
-    app.useGlobalPipes(
-        new ValidationPipe({
-            whitelist: true, // Strip unknown properties
-            forbidNonWhitelisted: true, // Throw error for unknown properties
-            transform: true, // Auto-transform payloads to DTO instances
-        }),
-    );
+    app.useGlobalPipes(new ValidationPipe({
+        whitelist: true, // Strip unknown properties
+        forbidNonWhitelisted: true, // Throw error for unknown properties
+        transform: true, // Auto-transform payloads to DTO instances
+    }),);
 
     // Enable CORS if needed
     app.enableCors();
@@ -22,4 +20,5 @@ async function bootstrap() {
     await app.listen(port);
     console.log(`✅ Admin service running on http://localhost:${port}`);
 }
+
 bootstrap();
