@@ -1,11 +1,20 @@
 /******/ (() => { // webpackBootstrap
 /******/ 	"use strict";
-/******/ 	var __webpack_modules__ = ({
+/******/ 	var __webpack_modules__ = ([
+/* 0 */,
+/* 1 */
+/***/ ((module) => {
 
-/***/ "./apps/admin-service/app.module.ts":
-/*!******************************************!*\
-  !*** ./apps/admin-service/app.module.ts ***!
-  \******************************************/
+module.exports = require("@nestjs/common");
+
+/***/ }),
+/* 2 */
+/***/ ((module) => {
+
+module.exports = require("@nestjs/core");
+
+/***/ }),
+/* 3 */
 /***/ (function(__unused_webpack_module, exports, __webpack_require__) {
 
 
@@ -21,12 +30,12 @@ var __metadata = (this && this.__metadata) || function (k, v) {
 var _a;
 Object.defineProperty(exports, "__esModule", ({ value: true }));
 exports.AppModule = void 0;
-const common_1 = __webpack_require__(/*! @nestjs/common */ "@nestjs/common");
-const typeorm_1 = __webpack_require__(/*! @nestjs/typeorm */ "@nestjs/typeorm");
-const typeorm_2 = __webpack_require__(/*! typeorm */ "typeorm");
-const config_1 = __webpack_require__(/*! @nestjs/config */ "@nestjs/config");
-const tenant_1 = __webpack_require__(/*! ./src/tenant/tenant */ "./apps/admin-service/src/tenant/tenant.ts");
-const tenant_module_1 = __webpack_require__(/*! ./src/tenant/tenant.module */ "./apps/admin-service/src/tenant/tenant.module.ts");
+const common_1 = __webpack_require__(1);
+const typeorm_1 = __webpack_require__(4);
+const typeorm_2 = __webpack_require__(5);
+const config_1 = __webpack_require__(6);
+const tenant_entity_1 = __webpack_require__(7);
+const tenant_service_module_1 = __webpack_require__(8);
 let AppModule = class AppModule {
     dataSource;
     constructor(dataSource) {
@@ -34,10 +43,10 @@ let AppModule = class AppModule {
     }
     async onApplicationBootstrap() {
         if (this.dataSource.isInitialized) {
-            console.log(`✅ Database connected successfully to "${this.dataSource.options.database}"`);
+            console.log(`✅ Admin DB connected successfully to "${this.dataSource.options.database}"`);
         }
         else {
-            console.error('❌ Database not initialized');
+            console.error('❌ Admin DB not initialized');
         }
     }
 };
@@ -50,13 +59,13 @@ exports.AppModule = AppModule = __decorate([
                 imports: [config_1.ConfigModule],
                 inject: [config_1.ConfigService],
                 useFactory: async (config) => {
-                    const dbType = config.get('DB_TYPE') || 'postgres';
-                    const dbHost = config.get('DB_HOST') || 'localhost';
-                    const dbPort = parseInt(config.get('DB_PORT') || '5432', 10);
-                    const dbUser = config.get('DB_USERNAME') || 'postgres';
-                    const dbPass = config.get('DB_PASSWORD') || '';
-                    const dbName = config.get('DB_NAME') || 'eventra_main';
-                    const schema = config.get('DB_SCHEMA_ADMIN') || 'admin';
+                    const dbType = config.get('DB_TYPE');
+                    const dbHost = config.get('DB_HOST');
+                    const dbPort = parseInt(config.get('DB_PORT'), 10);
+                    const dbUser = config.get('DB_USERNAME');
+                    const dbPass = config.get('DB_PASSWORD');
+                    const dbName = config.get('DB_NAME');
+                    const schema = config.get('DB_SCHEMA_ADMIN');
                     const tempDataSource = new typeorm_2.DataSource({
                         type: dbType,
                         host: dbHost,
@@ -66,11 +75,8 @@ exports.AppModule = AppModule = __decorate([
                         database: dbName,
                     });
                     await tempDataSource.initialize();
-                    console.log(`✅ Temporary connection established to ensure schema`);
                     await tempDataSource.query(`CREATE SCHEMA IF NOT EXISTS ${schema}`);
-                    console.log(`✅ Schema "${schema}" ensured`);
                     await tempDataSource.destroy();
-                    console.log(`✅ Temporary connection closed`);
                     return {
                         type: dbType,
                         host: dbHost,
@@ -79,12 +85,12 @@ exports.AppModule = AppModule = __decorate([
                         password: dbPass,
                         database: dbName,
                         schema,
-                        entities: [tenant_1.Tenant],
+                        entities: [tenant_entity_1.Tenant],
                         synchronize: true,
                     };
                 },
             }),
-            tenant_module_1.TenantModule,
+            tenant_service_module_1.TenantServiceModule,
         ],
     }),
     __metadata("design:paramtypes", [typeof (_a = typeof typeorm_2.DataSource !== "undefined" && typeorm_2.DataSource) === "function" ? _a : Object])
@@ -92,11 +98,25 @@ exports.AppModule = AppModule = __decorate([
 
 
 /***/ }),
+/* 4 */
+/***/ ((module) => {
 
-/***/ "./apps/admin-service/src/tenant/create-tenant.dto.ts":
-/*!************************************************************!*\
-  !*** ./apps/admin-service/src/tenant/create-tenant.dto.ts ***!
-  \************************************************************/
+module.exports = require("@nestjs/typeorm");
+
+/***/ }),
+/* 5 */
+/***/ ((module) => {
+
+module.exports = require("typeorm");
+
+/***/ }),
+/* 6 */
+/***/ ((module) => {
+
+module.exports = require("@nestjs/config");
+
+/***/ }),
+/* 7 */
 /***/ (function(__unused_webpack_module, exports, __webpack_require__) {
 
 
@@ -109,33 +129,113 @@ var __decorate = (this && this.__decorate) || function (decorators, target, key,
 var __metadata = (this && this.__metadata) || function (k, v) {
     if (typeof Reflect === "object" && typeof Reflect.metadata === "function") return Reflect.metadata(k, v);
 };
+var _a, _b;
 Object.defineProperty(exports, "__esModule", ({ value: true }));
-exports.CreateTenantDto = void 0;
-const class_validator_1 = __webpack_require__(/*! class-validator */ "class-validator");
-class CreateTenantDto {
+exports.Tenant = exports.TenantStatus = void 0;
+const typeorm_1 = __webpack_require__(5);
+var TenantStatus;
+(function (TenantStatus) {
+    TenantStatus["ACTIVE"] = "ACTIVE";
+    TenantStatus["INACTIVE"] = "INACTIVE";
+})(TenantStatus || (exports.TenantStatus = TenantStatus = {}));
+let Tenant = class Tenant {
+    id;
     name;
-    dbName;
     subDomain;
-}
-exports.CreateTenantDto = CreateTenantDto;
+    dbName;
+    dbUsername;
+    dbPassword;
+    createdBy;
+    updatedBy;
+    status;
+    createdAt;
+    updatedAt;
+};
+exports.Tenant = Tenant;
 __decorate([
-    (0, class_validator_1.IsNotEmpty)(),
-    (0, class_validator_1.IsString)(),
+    (0, typeorm_1.PrimaryGeneratedColumn)('uuid'),
     __metadata("design:type", String)
-], CreateTenantDto.prototype, "name", void 0);
+], Tenant.prototype, "id", void 0);
 __decorate([
-    (0, class_validator_1.IsOptional)(),
-    (0, class_validator_1.IsString)(),
+    (0, typeorm_1.Column)({ unique: true }),
     __metadata("design:type", String)
-], CreateTenantDto.prototype, "dbName", void 0);
+], Tenant.prototype, "name", void 0);
+__decorate([
+    (0, typeorm_1.Column)({ unique: true }),
+    __metadata("design:type", String)
+], Tenant.prototype, "subDomain", void 0);
+__decorate([
+    (0, typeorm_1.Column)({ unique: true }),
+    __metadata("design:type", String)
+], Tenant.prototype, "dbName", void 0);
+__decorate([
+    (0, typeorm_1.Column)(),
+    __metadata("design:type", String)
+], Tenant.prototype, "dbUsername", void 0);
+__decorate([
+    (0, typeorm_1.Column)(),
+    __metadata("design:type", String)
+], Tenant.prototype, "dbPassword", void 0);
+__decorate([
+    (0, typeorm_1.Column)({ nullable: true }),
+    __metadata("design:type", String)
+], Tenant.prototype, "createdBy", void 0);
+__decorate([
+    (0, typeorm_1.Column)({ nullable: true }),
+    __metadata("design:type", String)
+], Tenant.prototype, "updatedBy", void 0);
+__decorate([
+    (0, typeorm_1.Column)({ type: 'enum', enum: TenantStatus, default: TenantStatus.ACTIVE }),
+    __metadata("design:type", String)
+], Tenant.prototype, "status", void 0);
+__decorate([
+    (0, typeorm_1.CreateDateColumn)(),
+    __metadata("design:type", typeof (_a = typeof Date !== "undefined" && Date) === "function" ? _a : Object)
+], Tenant.prototype, "createdAt", void 0);
+__decorate([
+    (0, typeorm_1.UpdateDateColumn)(),
+    __metadata("design:type", typeof (_b = typeof Date !== "undefined" && Date) === "function" ? _b : Object)
+], Tenant.prototype, "updatedAt", void 0);
+exports.Tenant = Tenant = __decorate([
+    (0, typeorm_1.Entity)({ name: 'tenants', schema: 'admin' })
+], Tenant);
 
 
 /***/ }),
+/* 8 */
+/***/ (function(__unused_webpack_module, exports, __webpack_require__) {
 
-/***/ "./apps/admin-service/src/tenant/tenant-controller.ts":
-/*!************************************************************!*\
-  !*** ./apps/admin-service/src/tenant/tenant-controller.ts ***!
-  \************************************************************/
+
+var __decorate = (this && this.__decorate) || function (decorators, target, key, desc) {
+    var c = arguments.length, r = c < 3 ? target : desc === null ? desc = Object.getOwnPropertyDescriptor(target, key) : desc, d;
+    if (typeof Reflect === "object" && typeof Reflect.decorate === "function") r = Reflect.decorate(decorators, target, key, desc);
+    else for (var i = decorators.length - 1; i >= 0; i--) if (d = decorators[i]) r = (c < 3 ? d(r) : c > 3 ? d(target, key, r) : d(target, key)) || r;
+    return c > 3 && r && Object.defineProperty(target, key, r), r;
+};
+Object.defineProperty(exports, "__esModule", ({ value: true }));
+exports.TenantServiceModule = void 0;
+const common_1 = __webpack_require__(1);
+const typeorm_1 = __webpack_require__(4);
+const tenant_controller_1 = __webpack_require__(9);
+const tenant_entity_1 = __webpack_require__(7);
+const tenant_service_1 = __webpack_require__(10);
+const tenant_connection_service_1 = __webpack_require__(16);
+let TenantServiceModule = class TenantServiceModule {
+};
+exports.TenantServiceModule = TenantServiceModule;
+exports.TenantServiceModule = TenantServiceModule = __decorate([
+    (0, common_1.Module)({
+        imports: [typeorm_1.TypeOrmModule.forFeature([tenant_entity_1.Tenant]),
+        ],
+        controllers: [tenant_controller_1.TenantController],
+        providers: [tenant_service_1.TenantService, tenant_connection_service_1.TenantConnectionService],
+        exports: [tenant_service_1.TenantService, tenant_connection_service_1.TenantConnectionService],
+    })
+], TenantServiceModule);
+
+
+/***/ }),
+/* 9 */
 /***/ (function(__unused_webpack_module, exports, __webpack_require__) {
 
 
@@ -154,10 +254,10 @@ var __param = (this && this.__param) || function (paramIndex, decorator) {
 var _a, _b, _c;
 Object.defineProperty(exports, "__esModule", ({ value: true }));
 exports.TenantController = void 0;
-const common_1 = __webpack_require__(/*! @nestjs/common */ "@nestjs/common");
-const tenant_service_1 = __webpack_require__(/*! ./tenant.service */ "./apps/admin-service/src/tenant/tenant.service.ts");
-const update_tenant_dto_1 = __webpack_require__(/*! ./update-tenant.dto */ "./apps/admin-service/src/tenant/update-tenant.dto.ts");
-const create_tenant_dto_1 = __webpack_require__(/*! ./create-tenant.dto */ "./apps/admin-service/src/tenant/create-tenant.dto.ts");
+const common_1 = __webpack_require__(1);
+const tenant_service_1 = __webpack_require__(10);
+const create_tenant_dto_1 = __webpack_require__(12);
+const update_tenant_dto_1 = __webpack_require__(14);
 let TenantController = class TenantController {
     tenantService;
     constructor(tenantService) {
@@ -222,45 +322,7 @@ exports.TenantController = TenantController = __decorate([
 
 
 /***/ }),
-
-/***/ "./apps/admin-service/src/tenant/tenant.module.ts":
-/*!********************************************************!*\
-  !*** ./apps/admin-service/src/tenant/tenant.module.ts ***!
-  \********************************************************/
-/***/ (function(__unused_webpack_module, exports, __webpack_require__) {
-
-
-var __decorate = (this && this.__decorate) || function (decorators, target, key, desc) {
-    var c = arguments.length, r = c < 3 ? target : desc === null ? desc = Object.getOwnPropertyDescriptor(target, key) : desc, d;
-    if (typeof Reflect === "object" && typeof Reflect.decorate === "function") r = Reflect.decorate(decorators, target, key, desc);
-    else for (var i = decorators.length - 1; i >= 0; i--) if (d = decorators[i]) r = (c < 3 ? d(r) : c > 3 ? d(target, key, r) : d(target, key)) || r;
-    return c > 3 && r && Object.defineProperty(target, key, r), r;
-};
-Object.defineProperty(exports, "__esModule", ({ value: true }));
-exports.TenantModule = void 0;
-const common_1 = __webpack_require__(/*! @nestjs/common */ "@nestjs/common");
-const typeorm_1 = __webpack_require__(/*! @nestjs/typeorm */ "@nestjs/typeorm");
-const tenant_service_1 = __webpack_require__(/*! ./tenant.service */ "./apps/admin-service/src/tenant/tenant.service.ts");
-const tenant_controller_1 = __webpack_require__(/*! ./tenant-controller */ "./apps/admin-service/src/tenant/tenant-controller.ts");
-const tenant_1 = __webpack_require__(/*! ./tenant */ "./apps/admin-service/src/tenant/tenant.ts");
-let TenantModule = class TenantModule {
-};
-exports.TenantModule = TenantModule;
-exports.TenantModule = TenantModule = __decorate([
-    (0, common_1.Module)({
-        imports: [typeorm_1.TypeOrmModule.forFeature([tenant_1.Tenant])],
-        controllers: [tenant_controller_1.TenantController],
-        providers: [tenant_service_1.TenantService],
-    })
-], TenantModule);
-
-
-/***/ }),
-
-/***/ "./apps/admin-service/src/tenant/tenant.service.ts":
-/*!*********************************************************!*\
-  !*** ./apps/admin-service/src/tenant/tenant.service.ts ***!
-  \*********************************************************/
+/* 10 */
 /***/ (function(__unused_webpack_module, exports, __webpack_require__) {
 
 
@@ -276,25 +338,71 @@ var __metadata = (this && this.__metadata) || function (k, v) {
 var __param = (this && this.__param) || function (paramIndex, decorator) {
     return function (target, key) { decorator(target, key, paramIndex); }
 };
-var _a;
+var _a, _b;
 Object.defineProperty(exports, "__esModule", ({ value: true }));
 exports.TenantService = void 0;
-const common_1 = __webpack_require__(/*! @nestjs/common */ "@nestjs/common");
-const typeorm_1 = __webpack_require__(/*! @nestjs/typeorm */ "@nestjs/typeorm");
-const typeorm_2 = __webpack_require__(/*! typeorm */ "typeorm");
-const pg_1 = __webpack_require__(/*! pg */ "pg");
-const tenant_1 = __webpack_require__(/*! ./tenant */ "./apps/admin-service/src/tenant/tenant.ts");
+const common_1 = __webpack_require__(1);
+const typeorm_1 = __webpack_require__(4);
+const typeorm_2 = __webpack_require__(5);
+const pg_1 = __webpack_require__(11);
+const tenant_entity_1 = __webpack_require__(7);
+const config_1 = __webpack_require__(6);
 let TenantService = class TenantService {
     tenantRepository;
-    constructor(tenantRepository) {
+    configService;
+    constructor(tenantRepository, configService) {
         this.tenantRepository = tenantRepository;
+        this.configService = configService;
+    }
+    async create(createTenantDto, createdBy) {
+        const dbName = createTenantDto.dbName || `tenant_${Date.now()}`;
+        const dbUsername = `tenant_user_${Date.now()}`;
+        const dbPassword = Math.random().toString(36).substring(2, 12);
+        await this.createTenantDatabase(dbName, dbUsername, dbPassword);
+        const tenant = this.tenantRepository.create({
+            ...createTenantDto, dbName, dbUsername, dbPassword, createdBy,
+        });
+        const savedTenant = await this.tenantRepository.save(tenant);
+        const { dbPassword: _, ...safeTenant } = savedTenant;
+        return safeTenant;
+    }
+    findAll() {
+        return this.tenantRepository.find();
+    }
+    async findOne(id) {
+        const tenant = await this.tenantRepository.findOne({ where: { id } });
+        if (!tenant)
+            throw new common_1.NotFoundException(`Tenant ${id} not found`);
+        const { dbPassword: _, ...safeTenant } = tenant;
+        return safeTenant;
+    }
+    async update(id, updateTenantDto, updatedBy) {
+        const tenant = await this.findOne(id);
+        Object.assign(tenant, updateTenantDto, { updatedBy });
+        return this.tenantRepository.save(tenant);
+    }
+    async remove(id) {
+        const tenant = await this.tenantRepository.findOne({ where: { id } });
+        if (!tenant)
+            throw new common_1.NotFoundException(`Tenant ${id} not found`);
+        const client = new pg_1.Client({
+            host: this.configService.get('DB_HOST'),
+            port: parseInt(this.configService.get('DB_PORT')),
+            user: this.configService.get('DB_USERNAME'),
+            password: this.configService.get('DB_PASSWORD'),
+            database: 'postgres',
+        });
+        await client.connect();
+        await client.query(`DROP DATABASE IF EXISTS "${tenant.dbName}"`);
+        await client.end();
+        await this.tenantRepository.remove(tenant);
     }
     async createTenantDatabase(dbName, dbUsername, dbPassword) {
         const client = new pg_1.Client({
-            host: 'localhost',
-            port: 5432,
-            user: 'postgres',
-            password: 'abcd1234',
+            host: this.configService.get('DB_HOST'),
+            port: parseInt(this.configService.get('DB_PORT')),
+            user: this.configService.get('DB_USERNAME'),
+            password: this.configService.get('DB_PASSWORD'),
             database: 'postgres',
         });
         await client.connect();
@@ -303,66 +411,23 @@ let TenantService = class TenantService {
         await client.query(`GRANT ALL PRIVILEGES ON DATABASE "${dbName}" TO "${dbUsername}"`);
         await client.end();
     }
-    async create(createTenantDto) {
-        const dbName = createTenantDto.dbName || `tenant_${Date.now()}`;
-        const dbUsername = 'postgres';
-        const dbPassword = 'abcd1234';
-        const dbUrl = `postgres://localhost:5432/${dbName}`;
-        const subDomain = createTenantDto.subDomain || `tenant-${Date.now()}`;
-        await this.createTenantDatabase(dbName, dbUsername, dbPassword);
-        const tenant = this.tenantRepository.create({
-            ...createTenantDto,
-            dbName,
-            dbUsername,
-            dbPassword,
-            dbUrl,
-            subDomain,
-        });
-        return this.tenantRepository.save(tenant);
-    }
-    findAll() {
-        return this.tenantRepository.find();
-    }
-    async findOne(id) {
-        const tenant = await this.tenantRepository.findOne({ where: { id } });
-        if (!tenant)
-            throw new common_1.NotFoundException(`Tenant with ID ${id} not found`);
-        return tenant;
-    }
-    async update(id, updateTenantDto) {
-        const tenant = await this.findOne(id);
-        Object.assign(tenant, updateTenantDto);
-        return this.tenantRepository.save(tenant);
-    }
-    async remove(id) {
-        const tenant = await this.findOne(id);
-        const client = new pg_1.Client({
-            host: 'localhost',
-            port: 5432,
-            user: 'postgres',
-            password: 'abcd1234',
-            database: 'postgres',
-        });
-        await client.connect();
-        await client.query(`DROP DATABASE IF EXISTS "${tenant.dbName}"`);
-        await client.end();
-        await this.tenantRepository.remove(tenant);
-    }
 };
 exports.TenantService = TenantService;
 exports.TenantService = TenantService = __decorate([
     (0, common_1.Injectable)(),
-    __param(0, (0, typeorm_1.InjectRepository)(tenant_1.Tenant)),
-    __metadata("design:paramtypes", [typeof (_a = typeof typeorm_2.Repository !== "undefined" && typeorm_2.Repository) === "function" ? _a : Object])
+    __param(0, (0, typeorm_1.InjectRepository)(tenant_entity_1.Tenant)),
+    __metadata("design:paramtypes", [typeof (_a = typeof typeorm_2.Repository !== "undefined" && typeorm_2.Repository) === "function" ? _a : Object, typeof (_b = typeof config_1.ConfigService !== "undefined" && config_1.ConfigService) === "function" ? _b : Object])
 ], TenantService);
 
 
 /***/ }),
+/* 11 */
+/***/ ((module) => {
 
-/***/ "./apps/admin-service/src/tenant/tenant.ts":
-/*!*************************************************!*\
-  !*** ./apps/admin-service/src/tenant/tenant.ts ***!
-  \*************************************************/
+module.exports = require("pg");
+
+/***/ }),
+/* 12 */
 /***/ (function(__unused_webpack_module, exports, __webpack_require__) {
 
 
@@ -375,89 +440,40 @@ var __decorate = (this && this.__decorate) || function (decorators, target, key,
 var __metadata = (this && this.__metadata) || function (k, v) {
     if (typeof Reflect === "object" && typeof Reflect.metadata === "function") return Reflect.metadata(k, v);
 };
-var _a, _b;
 Object.defineProperty(exports, "__esModule", ({ value: true }));
-exports.Tenant = exports.TenantStatus = void 0;
-const typeorm_1 = __webpack_require__(/*! typeorm */ "typeorm");
-var TenantStatus;
-(function (TenantStatus) {
-    TenantStatus["ACTIVE"] = "ACTIVE";
-    TenantStatus["INACTIVE"] = "INACTIVE";
-})(TenantStatus || (exports.TenantStatus = TenantStatus = {}));
-let Tenant = class Tenant {
-    id;
+exports.CreateTenantDto = void 0;
+const class_validator_1 = __webpack_require__(13);
+class CreateTenantDto {
     name;
-    subDomain;
     dbName;
-    dbUrl;
-    dbUsername;
-    dbPassword;
-    createdBy;
-    updatedBy;
-    status;
-    createdAt;
-    updatedAt;
-};
-exports.Tenant = Tenant;
+    subDomain;
+}
+exports.CreateTenantDto = CreateTenantDto;
 __decorate([
-    (0, typeorm_1.PrimaryGeneratedColumn)('uuid'),
+    (0, class_validator_1.IsNotEmpty)(),
+    (0, class_validator_1.IsString)(),
     __metadata("design:type", String)
-], Tenant.prototype, "id", void 0);
+], CreateTenantDto.prototype, "name", void 0);
 __decorate([
-    (0, typeorm_1.Column)({ unique: true }),
+    (0, class_validator_1.IsOptional)(),
+    (0, class_validator_1.IsString)(),
     __metadata("design:type", String)
-], Tenant.prototype, "name", void 0);
+], CreateTenantDto.prototype, "dbName", void 0);
 __decorate([
-    (0, typeorm_1.Column)({ unique: true }),
+    (0, class_validator_1.IsNotEmpty)(),
+    (0, class_validator_1.IsString)(),
     __metadata("design:type", String)
-], Tenant.prototype, "subDomain", void 0);
-__decorate([
-    (0, typeorm_1.Column)({ unique: true }),
-    __metadata("design:type", String)
-], Tenant.prototype, "dbName", void 0);
-__decorate([
-    (0, typeorm_1.Column)(),
-    __metadata("design:type", String)
-], Tenant.prototype, "dbUrl", void 0);
-__decorate([
-    (0, typeorm_1.Column)(),
-    __metadata("design:type", String)
-], Tenant.prototype, "dbUsername", void 0);
-__decorate([
-    (0, typeorm_1.Column)(),
-    __metadata("design:type", String)
-], Tenant.prototype, "dbPassword", void 0);
-__decorate([
-    (0, typeorm_1.Column)({ nullable: false }),
-    __metadata("design:type", String)
-], Tenant.prototype, "createdBy", void 0);
-__decorate([
-    (0, typeorm_1.Column)({ nullable: true }),
-    __metadata("design:type", String)
-], Tenant.prototype, "updatedBy", void 0);
-__decorate([
-    (0, typeorm_1.Column)({ type: 'enum', enum: TenantStatus, default: TenantStatus.ACTIVE }),
-    __metadata("design:type", String)
-], Tenant.prototype, "status", void 0);
-__decorate([
-    (0, typeorm_1.CreateDateColumn)(),
-    __metadata("design:type", typeof (_a = typeof Date !== "undefined" && Date) === "function" ? _a : Object)
-], Tenant.prototype, "createdAt", void 0);
-__decorate([
-    (0, typeorm_1.UpdateDateColumn)(),
-    __metadata("design:type", typeof (_b = typeof Date !== "undefined" && Date) === "function" ? _b : Object)
-], Tenant.prototype, "updatedAt", void 0);
-exports.Tenant = Tenant = __decorate([
-    (0, typeorm_1.Entity)({ name: 'tenants', schema: 'admin' })
-], Tenant);
+], CreateTenantDto.prototype, "subDomain", void 0);
 
 
 /***/ }),
+/* 13 */
+/***/ ((module) => {
 
-/***/ "./apps/admin-service/src/tenant/update-tenant.dto.ts":
-/*!************************************************************!*\
-  !*** ./apps/admin-service/src/tenant/update-tenant.dto.ts ***!
-  \************************************************************/
+module.exports = require("class-validator");
+
+/***/ }),
+/* 14 */
 /***/ (function(__unused_webpack_module, exports, __webpack_require__) {
 
 
@@ -473,104 +489,83 @@ var __metadata = (this && this.__metadata) || function (k, v) {
 var _a;
 Object.defineProperty(exports, "__esModule", ({ value: true }));
 exports.UpdateTenantDto = void 0;
-const mapped_types_1 = __webpack_require__(/*! @nestjs/mapped-types */ "@nestjs/mapped-types");
-const create_tenant_dto_1 = __webpack_require__(/*! ./create-tenant.dto */ "./apps/admin-service/src/tenant/create-tenant.dto.ts");
-const class_validator_1 = __webpack_require__(/*! class-validator */ "class-validator");
-const tenant_1 = __webpack_require__(/*! ./tenant */ "./apps/admin-service/src/tenant/tenant.ts");
+const mapped_types_1 = __webpack_require__(15);
+const class_validator_1 = __webpack_require__(13);
+const create_tenant_dto_1 = __webpack_require__(12);
+const tenant_entity_1 = __webpack_require__(7);
 class UpdateTenantDto extends (0, mapped_types_1.PartialType)(create_tenant_dto_1.CreateTenantDto) {
     status;
 }
 exports.UpdateTenantDto = UpdateTenantDto;
 __decorate([
     (0, class_validator_1.IsOptional)(),
-    (0, class_validator_1.IsEnum)(tenant_1.TenantStatus),
-    __metadata("design:type", typeof (_a = typeof tenant_1.TenantStatus !== "undefined" && tenant_1.TenantStatus) === "function" ? _a : Object)
+    (0, class_validator_1.IsEnum)(tenant_entity_1.TenantStatus),
+    __metadata("design:type", typeof (_a = typeof tenant_entity_1.TenantStatus !== "undefined" && tenant_entity_1.TenantStatus) === "function" ? _a : Object)
 ], UpdateTenantDto.prototype, "status", void 0);
 
 
 /***/ }),
-
-/***/ "@nestjs/common":
-/*!*********************************!*\
-  !*** external "@nestjs/common" ***!
-  \*********************************/
-/***/ ((module) => {
-
-module.exports = require("@nestjs/common");
-
-/***/ }),
-
-/***/ "@nestjs/config":
-/*!*********************************!*\
-  !*** external "@nestjs/config" ***!
-  \*********************************/
-/***/ ((module) => {
-
-module.exports = require("@nestjs/config");
-
-/***/ }),
-
-/***/ "@nestjs/core":
-/*!*******************************!*\
-  !*** external "@nestjs/core" ***!
-  \*******************************/
-/***/ ((module) => {
-
-module.exports = require("@nestjs/core");
-
-/***/ }),
-
-/***/ "@nestjs/mapped-types":
-/*!***************************************!*\
-  !*** external "@nestjs/mapped-types" ***!
-  \***************************************/
+/* 15 */
 /***/ ((module) => {
 
 module.exports = require("@nestjs/mapped-types");
 
 /***/ }),
+/* 16 */
+/***/ (function(__unused_webpack_module, exports, __webpack_require__) {
 
-/***/ "@nestjs/typeorm":
-/*!**********************************!*\
-  !*** external "@nestjs/typeorm" ***!
-  \**********************************/
-/***/ ((module) => {
 
-module.exports = require("@nestjs/typeorm");
+var __decorate = (this && this.__decorate) || function (decorators, target, key, desc) {
+    var c = arguments.length, r = c < 3 ? target : desc === null ? desc = Object.getOwnPropertyDescriptor(target, key) : desc, d;
+    if (typeof Reflect === "object" && typeof Reflect.decorate === "function") r = Reflect.decorate(decorators, target, key, desc);
+    else for (var i = decorators.length - 1; i >= 0; i--) if (d = decorators[i]) r = (c < 3 ? d(r) : c > 3 ? d(target, key, r) : d(target, key)) || r;
+    return c > 3 && r && Object.defineProperty(target, key, r), r;
+};
+Object.defineProperty(exports, "__esModule", ({ value: true }));
+exports.TenantConnectionService = void 0;
+const common_1 = __webpack_require__(1);
+const typeorm_1 = __webpack_require__(5);
+let TenantConnectionService = class TenantConnectionService {
+    connections = new Map();
+    async getTenantConnection(tenant) {
+        if (this.connections.has(tenant.dbName)) {
+            const existing = this.connections.get(tenant.dbName);
+            if (!existing.isInitialized)
+                await existing.initialize();
+            return existing;
+        }
+        const options = {
+            type: 'postgres',
+            host: 'localhost',
+            port: 5432,
+            username: tenant.dbUsername,
+            password: tenant.dbPassword,
+            database: tenant.dbName,
+            schema: 'public',
+            entities: [__dirname + '/../**/*.entity{.ts,.js}'],
+            synchronize: true,
+        };
+        const dataSource = new typeorm_1.DataSource(options);
+        await dataSource.initialize();
+        this.connections.set(tenant.dbName, dataSource);
+        return dataSource;
+    }
+    removeTenantConnection(dbName) {
+        const conn = this.connections.get(dbName);
+        if (conn && conn.isInitialized) {
+            conn.destroy();
+        }
+        this.connections.delete(dbName);
+    }
+};
+exports.TenantConnectionService = TenantConnectionService;
+exports.TenantConnectionService = TenantConnectionService = __decorate([
+    (0, common_1.Injectable)()
+], TenantConnectionService);
 
-/***/ }),
-
-/***/ "class-validator":
-/*!**********************************!*\
-  !*** external "class-validator" ***!
-  \**********************************/
-/***/ ((module) => {
-
-module.exports = require("class-validator");
-
-/***/ }),
-
-/***/ "pg":
-/*!*********************!*\
-  !*** external "pg" ***!
-  \*********************/
-/***/ ((module) => {
-
-module.exports = require("pg");
-
-/***/ }),
-
-/***/ "typeorm":
-/*!**************************!*\
-  !*** external "typeorm" ***!
-  \**************************/
-/***/ ((module) => {
-
-module.exports = require("typeorm");
 
 /***/ })
-
-/******/ 	});
+/******/ 	]);
 /************************************************************************/
 /******/ 	// The module cache
 /******/ 	var __webpack_module_cache__ = {};
@@ -601,19 +596,22 @@ var __webpack_exports__ = {};
 // This entry needs to be wrapped in an IIFE because it needs to be isolated against other modules in the chunk.
 (() => {
 var exports = __webpack_exports__;
-/*!****************************************!*\
-  !*** ./apps/admin-service/src/main.ts ***!
-  \****************************************/
 
 Object.defineProperty(exports, "__esModule", ({ value: true }));
-const common_1 = __webpack_require__(/*! @nestjs/common */ "@nestjs/common");
-const core_1 = __webpack_require__(/*! @nestjs/core */ "@nestjs/core");
-const app_module_1 = __webpack_require__(/*! ../app.module */ "./apps/admin-service/app.module.ts");
+const common_1 = __webpack_require__(1);
+const core_1 = __webpack_require__(2);
+const app_module_1 = __webpack_require__(3);
 async function bootstrap() {
     const app = await core_1.NestFactory.create(app_module_1.AppModule);
-    app.useGlobalPipes(new common_1.ValidationPipe({ whitelist: true }));
-    await app.listen(8082);
-    console.log('Admin service running on http://localhost:8082');
+    app.useGlobalPipes(new common_1.ValidationPipe({
+        whitelist: true,
+        forbidNonWhitelisted: true,
+        transform: true,
+    }));
+    app.enableCors();
+    const port = process.env.ADMIN_PORT || 8082;
+    await app.listen(port);
+    console.log(`✅ Admin service running on http://localhost:${port}`);
 }
 bootstrap();
 

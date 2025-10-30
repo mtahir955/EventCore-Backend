@@ -1,0 +1,62 @@
+import { Injectable, Inject } from '@nestjs/common';
+import { DataSource } from 'typeorm';
+import { User } from '../entities/user.entity';
+import { CreateUserDto } from '../dto/create-user.dto';
+import { UpdateUserDto } from '../dto/update-user.dto';
+
+@Injectable()
+export class UserService {
+    constructor(
+        @Inject('TENANT_CONNECTION_FACTORY')
+        private readonly tenantConnectionFactory: (tenantId: string, schema?: string) => Promise<DataSource>,
+    ) {}
+
+    // Get all users for a tenant
+    async findAll(tenantId: string) {
+        const conn = await this.tenantConnectionFactory(tenantId, 'user');
+        const repo = conn.getRepository(User);
+        return repo.find();
+    }
+
+    // Get a single user by ID
+    async findOne(tenantId: string, id: string) {
+        const conn = await this.tenantConnectionFactory(tenantId, 'user');
+        const repo = conn.getRepository(User);
+
+        const user = await repo.findOne({ where: { id } });
+        if (!user) throw new Error(`User ${id} not found`);
+        return user;
+    }
+
+    // Create a new user
+    async create(tenantId: string, data: CreateUserDto) {
+        const conn = await this.tenantConnectionFactory(tenantId, 'user');
+        const repo = conn.getRepository(User);
+
+        const user = repo.create(data);
+        return repo.save(user);
+    }
+
+    // Update an existing user
+    async update(tenantId: string, id: string, data: UpdateUserDto) {
+        const conn = await this.tenantConnectionFactory(tenantId, 'user');
+        const repo = conn.getRepository(User);
+
+        const user = await repo.findOne({ where: { id } });
+        if (!user) throw new Error(`User ${id} not found`);
+
+        repo.merge(user, data);
+        return repo.save(user);
+    }
+
+    // Delete a user
+    async remove(tenantId: string, id: string) {
+        const conn = await this.tenantConnectionFactory(tenantId, 'user');
+        const repo = conn.getRepository(User);
+
+        const user = await repo.findOne({ where: { id } });
+        if (!user) throw new Error(`User ${id} not found`);
+
+        return repo.remove(user);
+    }
+}
