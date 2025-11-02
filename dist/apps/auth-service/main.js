@@ -556,6 +556,12 @@ exports.JwtAuthGuard = JwtAuthGuard = __decorate([
 ], JwtAuthGuard);
 
 
+/***/ }),
+/* 19 */
+/***/ ((module) => {
+
+module.exports = require("@nestjs/swagger");
+
 /***/ })
 /******/ 	]);
 /************************************************************************/
@@ -593,11 +599,47 @@ Object.defineProperty(exports, "__esModule", ({ value: true }));
 const common_1 = __webpack_require__(1);
 const core_1 = __webpack_require__(2);
 const auth_service_module_1 = __webpack_require__(3);
+const swagger_1 = __webpack_require__(19);
+const config_1 = __webpack_require__(4);
 async function bootstrap() {
     const app = await core_1.NestFactory.create(auth_service_module_1.AuthServiceModule);
     app.useGlobalPipes(new common_1.ValidationPipe({ whitelist: true }));
-    await app.listen(8081);
-    console.log(`Auth service running on port 8081`);
+    app.enableCors();
+    const configService = app.get(config_1.ConfigService);
+    const port = configService.get('AUTH_SERVICE_PORT') || 8081;
+    const DEFAULT_TENANT_ID = 'f8e76dad-e710-4adb-ba82-18480109e0e7';
+    const swaggerConfig = new swagger_1.DocumentBuilder()
+        .setTitle('Event Core - Auth Service API')
+        .setDescription('Handles user login, registration, and authentication')
+        .setVersion('1.0')
+        .addBearerAuth()
+        .addServer(`http://localhost:${port}`)
+        .addApiKey({
+        type: 'apiKey',
+        name: 'X-Tenant-ID',
+        in: 'header',
+        description: 'Tenant ID for multi-tenancy',
+    }, 'X-Tenant-ID')
+        .build();
+    const document = swagger_1.SwaggerModule.createDocument(app, swaggerConfig);
+    swagger_1.SwaggerModule.setup('docs', app, document, {
+        swaggerOptions: {
+            persistAuthorization: true,
+            requestInterceptor: (req) => {
+                if (!req.headers['x-tenant-id']) {
+                    req.headers['x-tenant-id'] = DEFAULT_TENANT_ID;
+                }
+                return req;
+            },
+        },
+    });
+    app.getHttpAdapter().get('/docs-json', (req, res) => {
+        res.json(document);
+    });
+    await app.listen(port);
+    console.log(`🚀 Auth service running on port ${port}`);
+    console.log(`📚 Swagger available at http://localhost:${port}/docs`);
+    console.log(`📄 Swagger JSON available at http://localhost:${port}/docs-json`);
 }
 bootstrap();
 

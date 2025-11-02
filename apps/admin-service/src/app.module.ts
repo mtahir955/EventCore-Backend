@@ -16,6 +16,8 @@ import {TenantServiceModule} from "./tenant-service.module";
                 const dbPass = config.get<string>('DB_PASSWORD')!;
                 const dbName = config.get<string>('DB_NAME')!;
                 const schema = config.get<string>('DB_SCHEMA_ADMIN')!;
+                const schema1 = config.get<string>('DB_SCHEMA_AUTH')!;
+                const schema2 = config.get<string>('DB_SCHEMA_USER')!;
 
                 // Temporary connection to ensure admin schema exists
                 const tempDataSource = new DataSource({
@@ -23,6 +25,9 @@ import {TenantServiceModule} from "./tenant-service.module";
                 });
                 await tempDataSource.initialize();
                 await tempDataSource.query(`CREATE SCHEMA IF NOT EXISTS ${schema}`);
+                await tempDataSource.query(`CREATE SCHEMA IF NOT EXISTS ${schema1}`);
+                await tempDataSource.query(`CREATE SCHEMA IF NOT EXISTS "${schema2}"`);
+
                 await tempDataSource.destroy();
 
                 // Main TypeORM config

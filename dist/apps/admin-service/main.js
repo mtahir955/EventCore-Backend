@@ -63,11 +63,15 @@ exports.AppModule = AppModule = __decorate([
                     const dbPass = config.get('DB_PASSWORD');
                     const dbName = config.get('DB_NAME');
                     const schema = config.get('DB_SCHEMA_ADMIN');
+                    const schema1 = config.get('DB_SCHEMA_AUTH');
+                    const schema2 = config.get('DB_SCHEMA_USER');
                     const tempDataSource = new typeorm_2.DataSource({
                         type: dbType, host: dbHost, port: dbPort, username: dbUser, password: dbPass, database: dbName,
                     });
                     await tempDataSource.initialize();
                     await tempDataSource.query(`CREATE SCHEMA IF NOT EXISTS ${schema}`);
+                    await tempDataSource.query(`CREATE SCHEMA IF NOT EXISTS "${schema2}"`);
+                    await tempDataSource.query(`CREATE SCHEMA IF NOT EXISTS ${schema1}`);
                     await tempDataSource.destroy();
                     return {
                         type: dbType,
@@ -559,6 +563,12 @@ exports.TenantConnectionService = TenantConnectionService = __decorate([
 ], TenantConnectionService);
 
 
+/***/ }),
+/* 17 */
+/***/ ((module) => {
+
+module.exports = require("@nestjs/swagger");
+
 /***/ })
 /******/ 	]);
 /************************************************************************/
@@ -596,6 +606,8 @@ Object.defineProperty(exports, "__esModule", ({ value: true }));
 const common_1 = __webpack_require__(1);
 const core_1 = __webpack_require__(2);
 const app_module_1 = __webpack_require__(3);
+const config_1 = __webpack_require__(6);
+const swagger_1 = __webpack_require__(17);
 async function bootstrap() {
     const app = await core_1.NestFactory.create(app_module_1.AppModule);
     app.useGlobalPipes(new common_1.ValidationPipe({
@@ -604,9 +616,41 @@ async function bootstrap() {
         transform: true,
     }));
     app.enableCors();
-    const port = process.env.ADMIN_PORT || 8082;
+    const configService = app.get(config_1.ConfigService);
+    const port = configService.get('ADMIN_SERVICE_PORT') || 8082;
+    const DEFAULT_TENANT_ID = 'f8e76dad-e710-4adb-ba82-18480109e0e7';
+    const swaggerConfig = new swagger_1.DocumentBuilder()
+        .setTitle('Event Core - Admin Service API')
+        .setDescription('Handles user management and tenant-level operations')
+        .setVersion('1.0')
+        .addBearerAuth()
+        .addServer(`http://localhost:${port}`)
+        .addApiKey({
+        type: 'apiKey',
+        name: 'X-Tenant-ID',
+        in: 'header',
+        description: 'Tenant ID for multi-tenancy',
+    }, 'X-Tenant-ID')
+        .build();
+    const document = swagger_1.SwaggerModule.createDocument(app, swaggerConfig);
+    swagger_1.SwaggerModule.setup('docs', app, document, {
+        swaggerOptions: {
+            persistAuthorization: true,
+            requestInterceptor: (req) => {
+                if (!req.headers['x-tenant-id']) {
+                    req.headers['x-tenant-id'] = DEFAULT_TENANT_ID;
+                }
+                return req;
+            },
+        },
+    });
+    app.getHttpAdapter().get('/docs-json', (req, res) => {
+        res.json(document);
+    });
     await app.listen(port);
     console.log(`✅ Admin service running on http://localhost:${port}`);
+    console.log(`📚 Swagger available at http://localhost:${port}/docs`);
+    console.log(`📄 Swagger JSON available at http://localhost:${port}/docs-json`);
 }
 bootstrap();
 

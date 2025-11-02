@@ -1,24 +1,70 @@
-import {ValidationPipe} from '@nestjs/common';
-import {NestFactory} from '@nestjs/core';
-import {AppModule} from './app.module';
+import { ValidationPipe } from '@nestjs/common';
+import { NestFactory } from '@nestjs/core';
+import { AppModule } from './app.module';
+import { ConfigService } from "@nestjs/config";
+import { DocumentBuilder, SwaggerModule } from "@nestjs/swagger";
 
 async function bootstrap() {
     const app = await NestFactory.create(AppModule);
 
     // Enable global validation for DTOs
     app.useGlobalPipes(new ValidationPipe({
-        whitelist: true, // Strip unknown properties
-        forbidNonWhitelisted: true, // Throw error for unknown properties
-        transform: true, // Auto-transform payloads to DTO instances
-    }),);
+        whitelist: true,
+        forbidNonWhitelisted: true,
+        transform: true,
+    }));
 
-    // Enable CORS if needed
+    // Enable CORS
     app.enableCors();
 
+    const configService = app.get(ConfigService);
+    const port = configService.get<number>('ADMIN_SERVICE_PORT') || 8082;
+
+    const DEFAULT_TENANT_ID = 'f8e76dad-e710-4adb-ba82-18480109e0e7';
+
+    // --- Swagger Config ---
+    const swaggerConfig = new DocumentBuilder()
+        .setTitle('Event Core - Admin Service API')
+        .setDescription('Handles user management and tenant-level operations')
+        .setVersion('1.0')
+        .addBearerAuth() // JWT auth
+        .addServer(`http://localhost:${port}`)
+        .addApiKey(
+            {
+                type: 'apiKey',
+                name: 'X-Tenant-ID',
+                in: 'header',
+                description: 'Tenant ID for multi-tenancy',
+            },
+            'X-Tenant-ID',
+        )
+        .build();
+
+    const document = SwaggerModule.createDocument(app, swaggerConfig);
+
+    // Setup Swagger UI with default tenant ID
+    SwaggerModule.setup('docs', app, document, {
+        swaggerOptions: {
+            persistAuthorization: true,
+            requestInterceptor: (req) => {
+                if (!req.headers['x-tenant-id']) {
+                    req.headers['x-tenant-id'] = DEFAULT_TENANT_ID;
+                }
+                return req;
+            },
+        },
+    });
+
+    // JSON version for API Gateway aggregation
+    app.getHttpAdapter().get('/docs-json', (req, res) => {
+        res.json(document);
+    });
+
     // Start the server
-    const port = process.env.ADMIN_PORT || 8082;
     await app.listen(port);
     console.log(`✅ Admin service running on http://localhost:${port}`);
+    console.log(`📚 Swagger available at http://localhost:${port}/docs`);
+    console.log(`📄 Swagger JSON available at http://localhost:${port}/docs-json`);
 }
 
 bootstrap();
