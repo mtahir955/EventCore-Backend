@@ -35,27 +35,24 @@ const configuration_1 = __importDefault(__webpack_require__(5));
 const user_controller_1 = __webpack_require__(6);
 const user_service_1 = __webpack_require__(7);
 const tenant_database_provider_1 = __webpack_require__(14);
+const tenant_middleware_1 = __webpack_require__(15);
 let UserServiceModule = class UserServiceModule {
+    configure(consumer) {
+        consumer
+            .apply(tenant_middleware_1.TenantMiddleware)
+            .forRoutes('users');
+    }
 };
 exports.UserServiceModule = UserServiceModule;
 exports.UserServiceModule = UserServiceModule = __decorate([
     (0, common_1.Module)({
-        imports: [
-            config_1.ConfigModule.forRoot({
-                isGlobal: true,
-                load: [configuration_1.default],
-                envFilePath: '.env',
-            }),
-        ],
-        controllers: [user_controller_1.UserController],
-        providers: [
-            user_service_1.UserService,
-            {
+        imports: [config_1.ConfigModule.forRoot({
+                isGlobal: true, load: [configuration_1.default], envFilePath: '.env',
+            }),], controllers: [user_controller_1.UserController], providers: [user_service_1.UserService, {
                 provide: 'TENANT_CONNECTION_FACTORY',
                 useFactory: (configService) => (0, tenant_database_provider_1.createTenantConnection)(configService),
                 inject: [config_1.ConfigService],
-            },
-        ],
+            },],
     })
 ], UserServiceModule);
 
@@ -80,14 +77,10 @@ exports["default"] = () => ({
         username: process.env.DB_USERNAME || 'postgres',
         password: process.env.DB_PASSWORD || 'abcd1234',
         name: process.env.DB_NAME || 'eventra_main',
-    },
-    jwt: {
-        secret: process.env.JWT_SECRET,
-        expiration: process.env.JWT_EXPIRATION,
-    },
-    ports: {
-        admin: process.env.ADMIN_PORT,
-        auth: process.env.AUTH_PORT,
+    }, jwt: {
+        secret: process.env.JWT_SECRET, expiration: process.env.JWT_EXPIRATION,
+    }, ports: {
+        admin: process.env.ADMIN_PORT, auth: process.env.AUTH_PORT,
     },
 });
 
@@ -121,61 +114,78 @@ let UserController = class UserController {
     constructor(userService) {
         this.userService = userService;
     }
-    async findAll(tenantId) {
+    async findAll(req) {
+        const tenantId = req.tenantId;
         return this.userService.findAll(tenantId);
     }
-    async findOne(tenantId, id) {
+    async findOne(req, id) {
+        const tenantId = req.tenantId;
         return this.userService.findOne(tenantId, id);
     }
-    async create(tenantId, dto) {
+    async findOneByEmail(req, email) {
+        const tenantId = req.tenantId;
+        return this.userService.findOneByEmail(tenantId, email);
+    }
+    async create(req, dto) {
+        const tenantId = req.tenantId;
         return this.userService.create(tenantId, dto);
     }
-    async update(tenantId, id, dto) {
+    async update(req, id, dto) {
+        const tenantId = req.tenantId;
         return this.userService.update(tenantId, id, dto);
     }
-    async remove(tenantId, id) {
+    async remove(req, id) {
+        const tenantId = req.tenantId;
         return this.userService.remove(tenantId, id);
     }
 };
 exports.UserController = UserController;
 __decorate([
-    (0, common_1.Get)(':tenantId'),
-    __param(0, (0, common_1.Param)('tenantId')),
+    (0, common_1.Get)(),
+    __param(0, (0, common_1.Req)()),
     __metadata("design:type", Function),
-    __metadata("design:paramtypes", [String]),
+    __metadata("design:paramtypes", [Object]),
     __metadata("design:returntype", Promise)
 ], UserController.prototype, "findAll", null);
 __decorate([
-    (0, common_1.Get)(':tenantId/:id'),
-    __param(0, (0, common_1.Param)('tenantId')),
+    (0, common_1.Get)(':id'),
+    __param(0, (0, common_1.Req)()),
     __param(1, (0, common_1.Param)('id', new common_1.ParseUUIDPipe())),
     __metadata("design:type", Function),
-    __metadata("design:paramtypes", [String, String]),
+    __metadata("design:paramtypes", [Object, String]),
     __metadata("design:returntype", Promise)
 ], UserController.prototype, "findOne", null);
 __decorate([
-    (0, common_1.Post)(':tenantId'),
-    __param(0, (0, common_1.Param)('tenantId')),
+    (0, common_1.Get)('email/:email'),
+    __param(0, (0, common_1.Req)()),
+    __param(1, (0, common_1.Param)('email')),
+    __metadata("design:type", Function),
+    __metadata("design:paramtypes", [Object, String]),
+    __metadata("design:returntype", Promise)
+], UserController.prototype, "findOneByEmail", null);
+__decorate([
+    (0, common_1.Post)(),
+    __param(0, (0, common_1.Req)()),
     __param(1, (0, common_1.Body)()),
     __metadata("design:type", Function),
-    __metadata("design:paramtypes", [String, typeof (_b = typeof create_user_dto_1.CreateUserDto !== "undefined" && create_user_dto_1.CreateUserDto) === "function" ? _b : Object]),
+    __metadata("design:paramtypes", [Object, typeof (_b = typeof create_user_dto_1.CreateUserDto !== "undefined" && create_user_dto_1.CreateUserDto) === "function" ? _b : Object]),
     __metadata("design:returntype", Promise)
 ], UserController.prototype, "create", null);
 __decorate([
-    (0, common_1.Put)(':tenantId/:id'),
-    __param(0, (0, common_1.Param)('tenantId')),
+    (0, common_1.Put)(':id'),
+    __param(0, (0, common_1.Req)()),
     __param(1, (0, common_1.Param)('id', new common_1.ParseUUIDPipe())),
     __param(2, (0, common_1.Body)()),
     __metadata("design:type", Function),
-    __metadata("design:paramtypes", [String, String, typeof (_c = typeof update_user_dto_1.UpdateUserDto !== "undefined" && update_user_dto_1.UpdateUserDto) === "function" ? _c : Object]),
+    __metadata("design:paramtypes", [Object, String, typeof (_c = typeof update_user_dto_1.UpdateUserDto !== "undefined" && update_user_dto_1.UpdateUserDto) === "function" ? _c : Object]),
     __metadata("design:returntype", Promise)
 ], UserController.prototype, "update", null);
 __decorate([
-    (0, common_1.Delete)(':tenantId/:id'),
-    __param(0, (0, common_1.Param)('tenantId')),
+    (0, common_1.Delete)(':id'),
+    __param(0, (0, common_1.Req)()),
     __param(1, (0, common_1.Param)('id', new common_1.ParseUUIDPipe())),
     __metadata("design:type", Function),
-    __metadata("design:paramtypes", [String, String]),
+    __metadata("design:paramtypes", [Object, String]),
     __metadata("design:returntype", Promise)
 ], UserController.prototype, "remove", null);
 exports.UserController = UserController = __decorate([
@@ -249,6 +259,14 @@ let UserService = class UserService {
         if (!user)
             throw new Error(`User ${id} not found`);
         return repo.remove(user);
+    }
+    async findOneByEmail(tenantId, email) {
+        const conn = await this.tenantConnectionFactory(tenantId, 'user');
+        const repo = conn.getRepository(user_entity_1.User);
+        const user = await repo.findOne({ where: { email } });
+        if (!user)
+            throw new Error(`User ${email} not found`);
+        return user;
     }
 };
 exports.UserService = UserService;
@@ -552,6 +570,36 @@ async function getTenantInfoFromMasterDB(tenantId, configService) {
 }
 
 
+/***/ }),
+/* 15 */
+/***/ (function(__unused_webpack_module, exports, __webpack_require__) {
+
+
+var __decorate = (this && this.__decorate) || function (decorators, target, key, desc) {
+    var c = arguments.length, r = c < 3 ? target : desc === null ? desc = Object.getOwnPropertyDescriptor(target, key) : desc, d;
+    if (typeof Reflect === "object" && typeof Reflect.decorate === "function") r = Reflect.decorate(decorators, target, key, desc);
+    else for (var i = decorators.length - 1; i >= 0; i--) if (d = decorators[i]) r = (c < 3 ? d(r) : c > 3 ? d(target, key, r) : d(target, key)) || r;
+    return c > 3 && r && Object.defineProperty(target, key, r), r;
+};
+Object.defineProperty(exports, "__esModule", ({ value: true }));
+exports.TenantMiddleware = void 0;
+const common_1 = __webpack_require__(1);
+let TenantMiddleware = class TenantMiddleware {
+    use(req, res, next) {
+        const tenantId = req.headers['x-tenant-id'];
+        if (!tenantId) {
+            throw new common_1.BadRequestException('Missing X-Tenant-ID header');
+        }
+        req.tenantId = tenantId;
+        next();
+    }
+};
+exports.TenantMiddleware = TenantMiddleware;
+exports.TenantMiddleware = TenantMiddleware = __decorate([
+    (0, common_1.Injectable)()
+], TenantMiddleware);
+
+
 /***/ })
 /******/ 	]);
 /************************************************************************/
@@ -593,9 +641,7 @@ const config_1 = __webpack_require__(4);
 async function bootstrap() {
     const app = await core_1.NestFactory.create(user_service_module_1.UserServiceModule);
     app.useGlobalPipes(new common_1.ValidationPipe({
-        whitelist: true,
-        forbidNonWhitelisted: true,
-        transform: true,
+        whitelist: true, forbidNonWhitelisted: true, transform: true,
     }));
     app.enableCors();
     const configService = app.get(config_1.ConfigService);

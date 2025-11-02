@@ -53,12 +53,9 @@ let AppModule = class AppModule {
 exports.AppModule = AppModule;
 exports.AppModule = AppModule = __decorate([
     (0, common_1.Module)({
-        imports: [
-            config_1.ConfigModule.forRoot({ isGlobal: true }),
+        imports: [config_1.ConfigModule.forRoot({ isGlobal: true }),
             typeorm_1.TypeOrmModule.forRootAsync({
-                imports: [config_1.ConfigModule],
-                inject: [config_1.ConfigService],
-                useFactory: async (config) => {
+                imports: [config_1.ConfigModule], inject: [config_1.ConfigService], useFactory: async (config) => {
                     const dbType = config.get('DB_TYPE');
                     const dbHost = config.get('DB_HOST');
                     const dbPort = parseInt(config.get('DB_PORT'), 10);
@@ -67,12 +64,7 @@ exports.AppModule = AppModule = __decorate([
                     const dbName = config.get('DB_NAME');
                     const schema = config.get('DB_SCHEMA_ADMIN');
                     const tempDataSource = new typeorm_2.DataSource({
-                        type: dbType,
-                        host: dbHost,
-                        port: dbPort,
-                        username: dbUser,
-                        password: dbPass,
-                        database: dbName,
+                        type: dbType, host: dbHost, port: dbPort, username: dbUser, password: dbPass, database: dbName,
                     });
                     await tempDataSource.initialize();
                     await tempDataSource.query(`CREATE SCHEMA IF NOT EXISTS ${schema}`);
@@ -89,9 +81,7 @@ exports.AppModule = AppModule = __decorate([
                         synchronize: true,
                     };
                 },
-            }),
-            tenant_service_module_1.TenantServiceModule,
-        ],
+            }), tenant_service_module_1.TenantServiceModule,],
     }),
     __metadata("design:paramtypes", [typeof (_a = typeof typeorm_2.DataSource !== "undefined" && typeorm_2.DataSource) === "function" ? _a : Object])
 ], AppModule);

@@ -58,4 +58,13 @@ export class UserService {
 
         return repo.remove(user);
     }
+
+    async findOneByEmail(tenantId: string, email: string) {
+        const conn = await this.tenantConnectionFactory(tenantId, 'user');
+        const repo = conn.getRepository(User);
+
+        const user = await repo.findOne({where: {email}});
+        if (!user) throw new Error(`User ${email} not found`);
+        return user;
+    }
 }

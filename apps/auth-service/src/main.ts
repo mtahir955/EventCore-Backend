@@ -1,10 +1,10 @@
 import { ValidationPipe } from '@nestjs/common';
 import { NestFactory } from '@nestjs/core';
-import { AppModule } from '../app.module';
+import {AuthServiceModule} from "./auth-service.module";
 
 
 async function bootstrap() {
-  const app = await NestFactory.create(AppModule);
+  const app = await NestFactory.create(AuthServiceModule);
 
   // Enable global validation for DTOs
   app.useGlobalPipes(new ValidationPipe({ whitelist: true }));

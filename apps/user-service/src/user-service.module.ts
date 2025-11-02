@@ -1,10 +1,11 @@
-import {Module} from '@nestjs/common';
+import {MiddlewareConsumer, Module} from '@nestjs/common';
 import {ConfigModule, ConfigService} from '@nestjs/config';
 import configuration from '@app/commons/config/configuration';
 
 import {UserController} from './controllers/user.controller';
 import {UserService} from './services/user.service';
 import {createTenantConnection} from './tenant/tenant-database.provider';
+import {TenantMiddleware} from "@app/commons/middleware/tenant.middleware";
 
 @Module({
     imports: [ConfigModule.forRoot({
@@ -16,4 +17,9 @@ import {createTenantConnection} from './tenant/tenant-database.provider';
     },],
 })
 export class UserServiceModule {
+    configure(consumer: MiddlewareConsumer) {
+        consumer
+            .apply(TenantMiddleware)
+            .forRoutes('users'); // 👈 applies to all /users/* routes
+    }
 }
