@@ -451,9 +451,10 @@ module.exports = require("class-validator");
 
 
 Object.defineProperty(exports, "__esModule", ({ value: true }));
-exports.Public = void 0;
+exports.Public = exports.IS_PUBLIC_KEY = void 0;
 const common_1 = __webpack_require__(1);
-const Public = () => (0, common_1.SetMetadata)('isPublic', true);
+exports.IS_PUBLIC_KEY = 'isPublic';
+const Public = () => (0, common_1.SetMetadata)(exports.IS_PUBLIC_KEY, true);
 exports.Public = Public;
 
 
@@ -508,6 +509,7 @@ const common_1 = __webpack_require__(1);
 const core_1 = __webpack_require__(2);
 const jwt_1 = __webpack_require__(6);
 const config_1 = __webpack_require__(4);
+const guard_decorator_1 = __webpack_require__(16);
 let JwtAuthGuard = class JwtAuthGuard {
     jwtService;
     configService;
@@ -519,20 +521,23 @@ let JwtAuthGuard = class JwtAuthGuard {
     }
     canActivate(context) {
         const request = context.switchToHttp().getRequest();
-        const handler = context.getHandler();
-        const isPublic = this.reflector.get('isPublic', handler);
-        if (isPublic)
-            return true;
         const tenantId = request.headers['x-tenant-id'];
         if (!tenantId)
             throw new common_1.BadRequestException('Missing X-Tenant-ID header');
         request.tenantId = tenantId;
+        const isPublic = this.reflector.getAllAndOverride(guard_decorator_1.IS_PUBLIC_KEY, [
+            context.getHandler(),
+            context.getClass(),
+        ]);
+        if (isPublic) {
+            return true;
+        }
         const authHeader = request.headers['authorization'];
         if (!authHeader)
             throw new common_1.UnauthorizedException('Missing Authorization header');
         const [, token] = authHeader.split(' ');
         if (!token)
-            throw new common_1.UnauthorizedException('Invalid token');
+            throw new common_1.UnauthorizedException('Invalid token format');
         try {
             request.user = this.jwtService.verify(token, {
                 secret: this.configService.get('JWT_SECRET'),

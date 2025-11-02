@@ -14,7 +14,14 @@ export class UserService {
     async findAll(tenantId: string) {
         const conn = await this.tenantConnectionFactory(tenantId, 'user');
         const repo = conn.getRepository(User);
-        return repo.find();
+
+        const users = await repo.find();
+
+        // 🔹 Mask password for all users
+        return users.map(u => ({
+            ...u,
+            password: '****',
+        }));
     }
 
     // Get a single user by ID
@@ -24,6 +31,7 @@ export class UserService {
 
         const user = await repo.findOne({where: {id}});
         if (!user) throw new Error(`User ${id} not found`);
+        user.password = "****"; // Hide password
         return user;
     }
 
@@ -33,7 +41,9 @@ export class UserService {
         const repo = conn.getRepository(User);
 
         const user = repo.create(data);
-        return repo.save(user);
+        repo.save(user);
+        user.password = "****";
+        return user;
     }
 
     // Update an existing user
@@ -45,7 +55,9 @@ export class UserService {
         if (!user) throw new Error(`User ${id} not found`);
 
         repo.merge(user, data);
-        return repo.save(user);
+         repo.save(user);
+        user.password = "****";
+        return user;
     }
 
     // Delete a user

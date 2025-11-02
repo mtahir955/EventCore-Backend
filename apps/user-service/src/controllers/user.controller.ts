@@ -2,6 +2,7 @@ import {Body, Controller, Delete, Get, Param, ParseUUIDPipe, Post, Put, Req,} fr
 import {UserService} from '../services/user.service';
 import {CreateUserDto} from '../dto/create-user.dto';
 import {UpdateUserDto} from '../dto/update-user.dto';
+import {Public} from "@app/commons/decorators/guard.decorator";
 
 @Controller('users')
 export class UserController {
@@ -22,7 +23,7 @@ export class UserController {
         return this.userService.findOne(tenantId, id);
     }
 
-    // Get a single user by ID for a tenant
+    @Public()
     @Get('email/:email') async findOneByEmail(@Req() req, @Param('email') email: string,) {
         const tenantId = req.tenantId;
         return this.userService.findOneByEmail(tenantId, email);

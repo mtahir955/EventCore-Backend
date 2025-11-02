@@ -11,6 +11,7 @@ import {TenantMiddleware} from "@app/commons/middleware/tenant.middleware";
 import {JwtAuthGuard} from "@app/commons/guard/jwt.auth.guard";
 import {APP_GUARD} from "@nestjs/core";
 
+
 @Module({
     imports: [ConfigModule.forRoot({
         isGlobal: true, load: [configuration], envFilePath: '.env',

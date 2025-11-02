@@ -34,8 +34,11 @@ const config_1 = __webpack_require__(4);
 const configuration_1 = __importDefault(__webpack_require__(5));
 const user_controller_1 = __webpack_require__(6);
 const user_service_1 = __webpack_require__(7);
-const tenant_database_provider_1 = __webpack_require__(14);
-const tenant_middleware_1 = __webpack_require__(15);
+const tenant_database_provider_1 = __webpack_require__(15);
+const tenant_middleware_1 = __webpack_require__(16);
+const core_1 = __webpack_require__(2);
+const jwt_auth_guard_1 = __webpack_require__(17);
+const jwt_1 = __webpack_require__(18);
 let UserServiceModule = class UserServiceModule {
     configure(consumer) {
         consumer
@@ -48,10 +51,17 @@ exports.UserServiceModule = UserServiceModule = __decorate([
     (0, common_1.Module)({
         imports: [config_1.ConfigModule.forRoot({
                 isGlobal: true, load: [configuration_1.default], envFilePath: '.env',
+            }), jwt_1.JwtModule.registerAsync({
+                imports: [config_1.ConfigModule], inject: [config_1.ConfigService], useFactory: (config) => ({
+                    secret: config.get('JWT_SECRET'),
+                    signOptions: { expiresIn: config.get('JWT_EXPIRES_IN') || '1h' },
+                }),
             }),], controllers: [user_controller_1.UserController], providers: [user_service_1.UserService, {
                 provide: 'TENANT_CONNECTION_FACTORY',
                 useFactory: (configService) => (0, tenant_database_provider_1.createTenantConnection)(configService),
                 inject: [config_1.ConfigService],
+            }, {
+                provide: core_1.APP_GUARD, useClass: jwt_auth_guard_1.JwtAuthGuard,
             },],
     })
 ], UserServiceModule);
@@ -109,6 +119,7 @@ const common_1 = __webpack_require__(1);
 const user_service_1 = __webpack_require__(7);
 const create_user_dto_1 = __webpack_require__(10);
 const update_user_dto_1 = __webpack_require__(12);
+const guard_decorator_1 = __webpack_require__(14);
 let UserController = class UserController {
     userService;
     constructor(userService) {
@@ -156,6 +167,7 @@ __decorate([
     __metadata("design:returntype", Promise)
 ], UserController.prototype, "findOne", null);
 __decorate([
+    (0, guard_decorator_1.Public)(),
     (0, common_1.Get)('email/:email'),
     __param(0, (0, common_1.Req)()),
     __param(1, (0, common_1.Param)('email')),
@@ -227,7 +239,11 @@ let UserService = class UserService {
     async findAll(tenantId) {
         const conn = await this.tenantConnectionFactory(tenantId, 'user');
         const repo = conn.getRepository(user_entity_1.User);
-        return repo.find();
+        const users = await repo.find();
+        return users.map(u => ({
+            ...u,
+            password: '****',
+        }));
     }
     async findOne(tenantId, id) {
         const conn = await this.tenantConnectionFactory(tenantId, 'user');
@@ -235,13 +251,16 @@ let UserService = class UserService {
         const user = await repo.findOne({ where: { id } });
         if (!user)
             throw new Error(`User ${id} not found`);
+        user.password = "****";
         return user;
     }
     async create(tenantId, data) {
         const conn = await this.tenantConnectionFactory(tenantId, 'user');
         const repo = conn.getRepository(user_entity_1.User);
         const user = repo.create(data);
-        return repo.save(user);
+        repo.save(user);
+        user.password = "****";
+        return user;
     }
     async update(tenantId, id, data) {
         const conn = await this.tenantConnectionFactory(tenantId, 'user');
@@ -250,7 +269,9 @@ let UserService = class UserService {
         if (!user)
             throw new Error(`User ${id} not found`);
         repo.merge(user, data);
-        return repo.save(user);
+        repo.save(user);
+        user.password = "****";
+        return user;
     }
     async remove(tenantId, id) {
         const conn = await this.tenantConnectionFactory(tenantId, 'user');
@@ -501,6 +522,19 @@ module.exports = require("@nestjs/mapped-types");
 
 
 Object.defineProperty(exports, "__esModule", ({ value: true }));
+exports.Public = exports.IS_PUBLIC_KEY = void 0;
+const common_1 = __webpack_require__(1);
+exports.IS_PUBLIC_KEY = 'isPublic';
+const Public = () => (0, common_1.SetMetadata)(exports.IS_PUBLIC_KEY, true);
+exports.Public = Public;
+
+
+/***/ }),
+/* 15 */
+/***/ ((__unused_webpack_module, exports, __webpack_require__) => {
+
+
+Object.defineProperty(exports, "__esModule", ({ value: true }));
 exports.createTenantConnection = void 0;
 const typeorm_1 = __webpack_require__(9);
 const user_entity_1 = __webpack_require__(8);
@@ -571,7 +605,7 @@ async function getTenantInfoFromMasterDB(tenantId, configService) {
 
 
 /***/ }),
-/* 15 */
+/* 16 */
 /***/ (function(__unused_webpack_module, exports, __webpack_require__) {
 
 
@@ -599,6 +633,80 @@ exports.TenantMiddleware = TenantMiddleware = __decorate([
     (0, common_1.Injectable)()
 ], TenantMiddleware);
 
+
+/***/ }),
+/* 17 */
+/***/ (function(__unused_webpack_module, exports, __webpack_require__) {
+
+
+var __decorate = (this && this.__decorate) || function (decorators, target, key, desc) {
+    var c = arguments.length, r = c < 3 ? target : desc === null ? desc = Object.getOwnPropertyDescriptor(target, key) : desc, d;
+    if (typeof Reflect === "object" && typeof Reflect.decorate === "function") r = Reflect.decorate(decorators, target, key, desc);
+    else for (var i = decorators.length - 1; i >= 0; i--) if (d = decorators[i]) r = (c < 3 ? d(r) : c > 3 ? d(target, key, r) : d(target, key)) || r;
+    return c > 3 && r && Object.defineProperty(target, key, r), r;
+};
+var __metadata = (this && this.__metadata) || function (k, v) {
+    if (typeof Reflect === "object" && typeof Reflect.metadata === "function") return Reflect.metadata(k, v);
+};
+var _a, _b, _c;
+Object.defineProperty(exports, "__esModule", ({ value: true }));
+exports.JwtAuthGuard = void 0;
+const common_1 = __webpack_require__(1);
+const core_1 = __webpack_require__(2);
+const jwt_1 = __webpack_require__(18);
+const config_1 = __webpack_require__(4);
+const guard_decorator_1 = __webpack_require__(14);
+let JwtAuthGuard = class JwtAuthGuard {
+    jwtService;
+    configService;
+    reflector;
+    constructor(jwtService, configService, reflector) {
+        this.jwtService = jwtService;
+        this.configService = configService;
+        this.reflector = reflector;
+    }
+    canActivate(context) {
+        const request = context.switchToHttp().getRequest();
+        const tenantId = request.headers['x-tenant-id'];
+        if (!tenantId)
+            throw new common_1.BadRequestException('Missing X-Tenant-ID header');
+        request.tenantId = tenantId;
+        const isPublic = this.reflector.getAllAndOverride(guard_decorator_1.IS_PUBLIC_KEY, [
+            context.getHandler(),
+            context.getClass(),
+        ]);
+        if (isPublic) {
+            return true;
+        }
+        const authHeader = request.headers['authorization'];
+        if (!authHeader)
+            throw new common_1.UnauthorizedException('Missing Authorization header');
+        const [, token] = authHeader.split(' ');
+        if (!token)
+            throw new common_1.UnauthorizedException('Invalid token format');
+        try {
+            request.user = this.jwtService.verify(token, {
+                secret: this.configService.get('JWT_SECRET'),
+            });
+            return true;
+        }
+        catch (err) {
+            throw new common_1.UnauthorizedException('Invalid or expired token');
+        }
+    }
+};
+exports.JwtAuthGuard = JwtAuthGuard;
+exports.JwtAuthGuard = JwtAuthGuard = __decorate([
+    (0, common_1.Injectable)(),
+    __metadata("design:paramtypes", [typeof (_a = typeof jwt_1.JwtService !== "undefined" && jwt_1.JwtService) === "function" ? _a : Object, typeof (_b = typeof config_1.ConfigService !== "undefined" && config_1.ConfigService) === "function" ? _b : Object, typeof (_c = typeof core_1.Reflector !== "undefined" && core_1.Reflector) === "function" ? _c : Object])
+], JwtAuthGuard);
+
+
+/***/ }),
+/* 18 */
+/***/ ((module) => {
+
+module.exports = require("@nestjs/jwt");
 
 /***/ })
 /******/ 	]);
