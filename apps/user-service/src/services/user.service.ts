@@ -19,8 +19,7 @@ export class UserService {
 
         // 🔹 Mask password for all users
         return users.map(u => ({
-            ...u,
-            password: '****',
+            ...u, password: '****',
         }));
     }
 
@@ -55,7 +54,7 @@ export class UserService {
         if (!user) throw new Error(`User ${id} not found`);
 
         repo.merge(user, data);
-         repo.save(user);
+        repo.save(user);
         user.password = "****";
         return user;
     }

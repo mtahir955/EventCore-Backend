@@ -1,6 +1,7 @@
 import {DataSource, DataSourceOptions} from 'typeorm';
 import {ConfigService} from '@nestjs/config';
 import {User} from '../entities/user.entity';
+import * as bcrypt from 'bcrypt';
 
 const tenantConnections = new Map<string, DataSource>();
 let masterConnection: DataSource | null = null;
@@ -31,6 +32,10 @@ export const createTenantConnection = (configService: ConfigService) => {
 
         const dataSource = new DataSource(options);
         await dataSource.initialize();
+
+        const userSchema = configService.get<string>('DB_SCHEMA_USER')!;
+        await dataSource.query(`CREATE SCHEMA IF NOT EXISTS "${userSchema}"`);
+
         tenantConnections.set(cacheKey, dataSource);
         return dataSource;
     };

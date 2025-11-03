@@ -241,8 +241,7 @@ let UserService = class UserService {
         const repo = conn.getRepository(user_entity_1.User);
         const users = await repo.find();
         return users.map(u => ({
-            ...u,
-            password: '****',
+            ...u, password: '****',
         }));
     }
     async findOne(tenantId, id) {
@@ -374,7 +373,7 @@ __decorate([
     __metadata("design:type", Boolean)
 ], User.prototype, "isDeleted", void 0);
 exports.User = User = __decorate([
-    (0, typeorm_1.Entity)('users')
+    (0, typeorm_1.Entity)({ name: 'users', schema: 'user' })
 ], User);
 
 
@@ -565,6 +564,8 @@ const createTenantConnection = (configService) => {
         };
         const dataSource = new typeorm_1.DataSource(options);
         await dataSource.initialize();
+        const userSchema = configService.get('DB_SCHEMA_USER');
+        await dataSource.query(`CREATE SCHEMA IF NOT EXISTS "${userSchema}"`);
         tenantConnections.set(cacheKey, dataSource);
         return dataSource;
     };

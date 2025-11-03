@@ -1,6 +1,6 @@
 import {Column, Entity, PrimaryGeneratedColumn} from 'typeorm';
 
-@Entity('users')
+@Entity({ name: 'users', schema: 'user' }) // use the master DB schema for users
 export class User {
     @PrimaryGeneratedColumn('uuid') id: string;
 

@@ -18,16 +18,50 @@ module.exports = require("@nestjs/core");
 /***/ (function(__unused_webpack_module, exports, __webpack_require__) {
 
 
+var __createBinding = (this && this.__createBinding) || (Object.create ? (function(o, m, k, k2) {
+    if (k2 === undefined) k2 = k;
+    var desc = Object.getOwnPropertyDescriptor(m, k);
+    if (!desc || ("get" in desc ? !m.__esModule : desc.writable || desc.configurable)) {
+      desc = { enumerable: true, get: function() { return m[k]; } };
+    }
+    Object.defineProperty(o, k2, desc);
+}) : (function(o, m, k, k2) {
+    if (k2 === undefined) k2 = k;
+    o[k2] = m[k];
+}));
+var __setModuleDefault = (this && this.__setModuleDefault) || (Object.create ? (function(o, v) {
+    Object.defineProperty(o, "default", { enumerable: true, value: v });
+}) : function(o, v) {
+    o["default"] = v;
+});
 var __decorate = (this && this.__decorate) || function (decorators, target, key, desc) {
     var c = arguments.length, r = c < 3 ? target : desc === null ? desc = Object.getOwnPropertyDescriptor(target, key) : desc, d;
     if (typeof Reflect === "object" && typeof Reflect.decorate === "function") r = Reflect.decorate(decorators, target, key, desc);
     else for (var i = decorators.length - 1; i >= 0; i--) if (d = decorators[i]) r = (c < 3 ? d(r) : c > 3 ? d(target, key, r) : d(target, key)) || r;
     return c > 3 && r && Object.defineProperty(target, key, r), r;
 };
+var __importStar = (this && this.__importStar) || (function () {
+    var ownKeys = function(o) {
+        ownKeys = Object.getOwnPropertyNames || function (o) {
+            var ar = [];
+            for (var k in o) if (Object.prototype.hasOwnProperty.call(o, k)) ar[ar.length] = k;
+            return ar;
+        };
+        return ownKeys(o);
+    };
+    return function (mod) {
+        if (mod && mod.__esModule) return mod;
+        var result = {};
+        if (mod != null) for (var k = ownKeys(mod), i = 0; i < k.length; i++) if (k[i] !== "default") __createBinding(result, mod, k[i]);
+        __setModuleDefault(result, mod);
+        return result;
+    };
+})();
 var __metadata = (this && this.__metadata) || function (k, v) {
     if (typeof Reflect === "object" && typeof Reflect.metadata === "function") return Reflect.metadata(k, v);
 };
-var _a;
+var AppModule_1;
+var _a, _b;
 Object.defineProperty(exports, "__esModule", ({ value: true }));
 exports.AppModule = void 0;
 const common_1 = __webpack_require__(1);
@@ -36,26 +70,72 @@ const typeorm_2 = __webpack_require__(5);
 const config_1 = __webpack_require__(6);
 const tenant_entity_1 = __webpack_require__(7);
 const tenant_service_module_1 = __webpack_require__(8);
-let AppModule = class AppModule {
+const bcrypt = __importStar(__webpack_require__(17));
+let AppModule = AppModule_1 = class AppModule {
     dataSource;
-    constructor(dataSource) {
+    configService;
+    logger = new common_1.Logger(AppModule_1.name);
+    constructor(dataSource, configService) {
         this.dataSource = dataSource;
+        this.configService = configService;
     }
     async onApplicationBootstrap() {
-        if (this.dataSource.isInitialized) {
-            console.log(`✅ Admin DB connected successfully to "${this.dataSource.options.database}"`);
+        if (!this.dataSource.isInitialized) {
+            this.logger.error('❌ Admin DB not initialized');
+            return;
         }
-        else {
-            console.error('❌ Admin DB not initialized');
+        this.logger.log(`✅ Admin DB connected successfully to "${this.dataSource.options.database}"`);
+        await this.ensureDefaultTenant();
+        await this.ensureDefaultSuperUser();
+    }
+    async ensureDefaultTenant() {
+        const tenantRepository = this.dataSource.getRepository(tenant_entity_1.Tenant);
+        const defaultDbName = 'eventra_main';
+        const existingTenant = await tenantRepository.findOne({ where: { dbName: defaultDbName } });
+        if (!existingTenant) {
+            const tenant = tenantRepository.create({
+                name: 'Super Admin',
+                subDomain: 'admin',
+                dbName: defaultDbName,
+                dbUsername: 'postgres',
+                dbPassword: 'abcd1234',
+                schemas: 'admin,users,auth',
+                status: tenant_entity_1.TenantStatus.ACTIVE,
+                createdBy: 'system',
+            });
+            await tenantRepository.save(tenant);
+            this.logger.log(`✅ Default tenant created: ${tenant.dbName}`);
         }
+    }
+    async ensureDefaultSuperUser() {
+        const email = 'super@event-core.com';
+        const schemaUser = this.configService.get('DB_SCHEMA_USER');
+        const tableName = 'users';
+        const hashedPassword = await bcrypt.hash('event@core#master', 10);
+        await this.dataSource.query(`
+            INSERT INTO "${schemaUser}"."${tableName}" (
+                "id", "firstName", "middleName", "lastName", "fullName",
+                "mobileNumber", "userName", "email", "password", "isActive", "isDeleted"
+            )
+            SELECT
+                gen_random_uuid(), 'Muhammad', 'M', 'Mansoor', 'Muhammad M Mansoor',
+                '03001234567', 'mansoor123', '${email}', '${hashedPassword}', true, false
+            WHERE NOT EXISTS (
+                SELECT 1 FROM "${schemaUser}"."${tableName}" WHERE email = '${email}'
+            );
+        `);
+        this.logger.log('✅ Default super admin ensured in master DB');
     }
 };
 exports.AppModule = AppModule;
-exports.AppModule = AppModule = __decorate([
+exports.AppModule = AppModule = AppModule_1 = __decorate([
     (0, common_1.Module)({
-        imports: [config_1.ConfigModule.forRoot({ isGlobal: true }),
+        imports: [
+            config_1.ConfigModule.forRoot({ isGlobal: true }),
             typeorm_1.TypeOrmModule.forRootAsync({
-                imports: [config_1.ConfigModule], inject: [config_1.ConfigService], useFactory: async (config) => {
+                imports: [config_1.ConfigModule],
+                inject: [config_1.ConfigService],
+                useFactory: async (config) => {
                     const dbType = config.get('DB_TYPE');
                     const dbHost = config.get('DB_HOST');
                     const dbPort = parseInt(config.get('DB_PORT'), 10);
@@ -63,15 +143,20 @@ exports.AppModule = AppModule = __decorate([
                     const dbPass = config.get('DB_PASSWORD');
                     const dbName = config.get('DB_NAME');
                     const schema = config.get('DB_SCHEMA_ADMIN');
-                    const schema1 = config.get('DB_SCHEMA_AUTH');
-                    const schema2 = config.get('DB_SCHEMA_USER');
+                    const schemaAuth = config.get('DB_SCHEMA_AUTH');
+                    const schemaUser = config.get('DB_SCHEMA_USER');
                     const tempDataSource = new typeorm_2.DataSource({
-                        type: dbType, host: dbHost, port: dbPort, username: dbUser, password: dbPass, database: dbName,
+                        type: dbType,
+                        host: dbHost,
+                        port: dbPort,
+                        username: dbUser,
+                        password: dbPass,
+                        database: dbName,
                     });
                     await tempDataSource.initialize();
                     await tempDataSource.query(`CREATE SCHEMA IF NOT EXISTS ${schema}`);
-                    await tempDataSource.query(`CREATE SCHEMA IF NOT EXISTS ${schema1}`);
-                    await tempDataSource.query(`CREATE SCHEMA IF NOT EXISTS "${schema2}"`);
+                    await tempDataSource.query(`CREATE SCHEMA IF NOT EXISTS ${schemaAuth}`);
+                    await tempDataSource.query(`CREATE SCHEMA IF NOT EXISTS "${schemaUser}"`);
                     await tempDataSource.destroy();
                     return {
                         type: dbType,
@@ -85,9 +170,11 @@ exports.AppModule = AppModule = __decorate([
                         synchronize: true,
                     };
                 },
-            }), tenant_service_module_1.TenantServiceModule,],
+            }),
+            tenant_service_module_1.TenantServiceModule,
+        ],
     }),
-    __metadata("design:paramtypes", [typeof (_a = typeof typeorm_2.DataSource !== "undefined" && typeorm_2.DataSource) === "function" ? _a : Object])
+    __metadata("design:paramtypes", [typeof (_a = typeof typeorm_2.DataSource !== "undefined" && typeorm_2.DataSource) === "function" ? _a : Object, typeof (_b = typeof config_1.ConfigService !== "undefined" && config_1.ConfigService) === "function" ? _b : Object])
 ], AppModule);
 
 
@@ -567,6 +654,12 @@ exports.TenantConnectionService = TenantConnectionService = __decorate([
 /* 17 */
 /***/ ((module) => {
 
+module.exports = require("bcrypt");
+
+/***/ }),
+/* 18 */
+/***/ ((module) => {
+
 module.exports = require("@nestjs/swagger");
 
 /***/ })
@@ -607,7 +700,7 @@ const common_1 = __webpack_require__(1);
 const core_1 = __webpack_require__(2);
 const app_module_1 = __webpack_require__(3);
 const config_1 = __webpack_require__(6);
-const swagger_1 = __webpack_require__(17);
+const swagger_1 = __webpack_require__(18);
 async function bootstrap() {
     const app = await core_1.NestFactory.create(app_module_1.AppModule);
     app.useGlobalPipes(new common_1.ValidationPipe({
