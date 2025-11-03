@@ -1,36 +1,26 @@
-import { Injectable, HttpException, HttpStatus, Inject } from '@nestjs/common';
-import { HttpService } from '@nestjs/axios';
-import { firstValueFrom } from 'rxjs';
-import { LoginDto } from '../dto/login.dto';
-import { JwtService } from '@nestjs/jwt';
-import * as bcrypt from 'bcrypt';
-import { AuthToken } from '../entities/auth.token';
-import { DataSource } from 'typeorm';
-import { ConfigService } from '@nestjs/config';
+import {HttpException, HttpStatus, Inject, Injectable} from '@nestjs/common';
+import {HttpService} from '@nestjs/axios';
+import {firstValueFrom} from 'rxjs';
+import {LoginDto} from '../dto/login.dto';
+import {JwtService} from '@nestjs/jwt';
+import {AuthToken} from '../entities/auth.token';
+import {DataSource} from 'typeorm';
+import {ConfigService} from '@nestjs/config';
 
 @Injectable()
 export class AuthService {
-    constructor(
-        @Inject('TENANT_CONNECTION_FACTORY')
-        private readonly tenantConnectionFactory: (tenantId: string, schema?: string) => Promise<DataSource>,
-
-        private readonly configService: ConfigService,
-        private readonly httpService: HttpService,
-        private readonly jwtService: JwtService,
-    ) {}
+    constructor(@Inject('TENANT_CONNECTION_FACTORY') private readonly tenantConnectionFactory: (tenantId: string, schema?: string) => Promise<DataSource>, private readonly configService: ConfigService, private readonly httpService: HttpService, private readonly jwtService: JwtService,) {
+    }
 
     async validateUser(tenantId: string, loginDto: LoginDto) {
-        const { email, password } = loginDto;
-
+        const {email, password} = loginDto;
         try {
             // 🔹 Call user-service
-            const response = await firstValueFrom(
-                this.httpService.get(`http://localhost:8083/users/email/${email}`, {
-                    headers: {
-                        'X-Tenant-ID': tenantId, // ✅ send tenant in header
-                    },
-                }),
-            );
+            const response = await firstValueFrom(this.httpService.get(`http://localhost:8083/users/email/${email}`, {
+                headers: {
+                    'X-Tenant-ID': tenantId, // ✅ send tenant in header
+                },
+            }),);
 
             const user = response.data;
             if (!user) {
@@ -46,10 +36,7 @@ export class AuthService {
 
             return user;
         } catch (error) {
-            throw new HttpException(
-                error.response?.data?.message || 'User service error',
-                error.response?.status || HttpStatus.INTERNAL_SERVER_ERROR,
-            );
+            throw new HttpException(error.response?.data?.message || 'User service error', error.response?.status || HttpStatus.INTERNAL_SERVER_ERROR,);
         }
     }
 
@@ -58,8 +45,8 @@ export class AuthService {
         const dataSource = await this.tenantConnectionFactory(tenantId, 'auth');
         const authTokenRepo = dataSource.getRepository(AuthToken);
 
-        const payload = { userId: user.id, tenantId };
-        const accessToken = this.jwtService.sign(payload, { expiresIn: '1h' });
+        const payload = {userId: user.id, tenantId};
+        const accessToken = this.jwtService.sign(payload, {expiresIn: '1h'});
 
         const tokenRecord = authTokenRepo.create({
             userId: user.id,
@@ -73,7 +60,7 @@ export class AuthService {
         await authTokenRepo.save(tokenRecord);
 
         user.password = undefined; // remove password before returning
-        return { access_token: accessToken, user };
+        return {access_token: accessToken, user};
     }
 
 }

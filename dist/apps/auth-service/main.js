@@ -1,7 +1,96 @@
 /******/ (() => { // webpackBootstrap
 /******/ 	"use strict";
 /******/ 	var __webpack_modules__ = ([
-/* 0 */,
+/* 0 */
+/***/ (function(__unused_webpack_module, exports, __webpack_require__) {
+
+
+var __createBinding = (this && this.__createBinding) || (Object.create ? (function(o, m, k, k2) {
+    if (k2 === undefined) k2 = k;
+    var desc = Object.getOwnPropertyDescriptor(m, k);
+    if (!desc || ("get" in desc ? !m.__esModule : desc.writable || desc.configurable)) {
+      desc = { enumerable: true, get: function() { return m[k]; } };
+    }
+    Object.defineProperty(o, k2, desc);
+}) : (function(o, m, k, k2) {
+    if (k2 === undefined) k2 = k;
+    o[k2] = m[k];
+}));
+var __setModuleDefault = (this && this.__setModuleDefault) || (Object.create ? (function(o, v) {
+    Object.defineProperty(o, "default", { enumerable: true, value: v });
+}) : function(o, v) {
+    o["default"] = v;
+});
+var __importStar = (this && this.__importStar) || (function () {
+    var ownKeys = function(o) {
+        ownKeys = Object.getOwnPropertyNames || function (o) {
+            var ar = [];
+            for (var k in o) if (Object.prototype.hasOwnProperty.call(o, k)) ar[ar.length] = k;
+            return ar;
+        };
+        return ownKeys(o);
+    };
+    return function (mod) {
+        if (mod && mod.__esModule) return mod;
+        var result = {};
+        if (mod != null) for (var k = ownKeys(mod), i = 0; i < k.length; i++) if (k[i] !== "default") __createBinding(result, mod, k[i]);
+        __setModuleDefault(result, mod);
+        return result;
+    };
+})();
+Object.defineProperty(exports, "__esModule", ({ value: true }));
+const common_1 = __webpack_require__(1);
+const core_1 = __webpack_require__(2);
+const auth_service_module_1 = __webpack_require__(3);
+const swagger_1 = __webpack_require__(19);
+const config_1 = __webpack_require__(4);
+const bodyParser = __importStar(__webpack_require__(20));
+async function bootstrap() {
+    const app = await core_1.NestFactory.create(auth_service_module_1.AuthServiceModule);
+    app.useGlobalPipes(new common_1.ValidationPipe({ whitelist: true }));
+    app.enableCors();
+    app.use(bodyParser.json({ limit: '5mb' }));
+    app.use(bodyParser.urlencoded({ extended: true }));
+    const configService = app.get(config_1.ConfigService);
+    const port = configService.get('AUTH_SERVICE_PORT') || 8081;
+    const DEFAULT_TENANT_ID = 'f8e76dad-e710-4adb-ba82-18480109e0e7';
+    const swaggerConfig = new swagger_1.DocumentBuilder()
+        .setTitle('Event Core - Auth Service API')
+        .setDescription('Handles user login, registration, and authentication')
+        .setVersion('1.0')
+        .addBearerAuth()
+        .addServer(`http://localhost:${port}`)
+        .addApiKey({
+        type: 'apiKey',
+        name: 'X-Tenant-ID',
+        in: 'header',
+        description: 'Tenant ID for multi-tenancy',
+    }, 'X-Tenant-ID')
+        .build();
+    const document = swagger_1.SwaggerModule.createDocument(app, swaggerConfig);
+    swagger_1.SwaggerModule.setup('docs', app, document, {
+        swaggerOptions: {
+            persistAuthorization: true,
+            requestInterceptor: (req) => {
+                if (!req.headers['x-tenant-id']) {
+                    req.headers['x-tenant-id'] = DEFAULT_TENANT_ID;
+                }
+                return req;
+            },
+        },
+    });
+    app.getHttpAdapter().get('/docs-json', (req, res) => {
+        res.json(document);
+    });
+    await app.listen(port);
+    console.log(`🚀 Auth service running on port ${port}`);
+    console.log(`📚 Swagger available at http://localhost:${port}/docs`);
+    console.log(`📄 Swagger JSON available at http://localhost:${port}/docs-json`);
+}
+bootstrap();
+
+
+/***/ }),
 /* 1 */
 /***/ ((module) => {
 
@@ -427,6 +516,7 @@ const class_validator_1 = __webpack_require__(15);
 class LoginDto {
     email;
     password;
+    name;
 }
 exports.LoginDto = LoginDto;
 __decorate([
@@ -437,6 +527,11 @@ __decorate([
     (0, class_validator_1.IsNotEmpty)(),
     __metadata("design:type", String)
 ], LoginDto.prototype, "password", void 0);
+__decorate([
+    (0, class_validator_1.IsOptional)(),
+    (0, class_validator_1.IsString)(),
+    __metadata("design:type", String)
+], LoginDto.prototype, "name", void 0);
 
 
 /***/ }),
@@ -562,6 +657,12 @@ exports.JwtAuthGuard = JwtAuthGuard = __decorate([
 
 module.exports = require("@nestjs/swagger");
 
+/***/ }),
+/* 20 */
+/***/ ((module) => {
+
+module.exports = require("body-parser");
+
 /***/ })
 /******/ 	]);
 /************************************************************************/
@@ -590,60 +691,11 @@ module.exports = require("@nestjs/swagger");
 /******/ 	}
 /******/ 	
 /************************************************************************/
-var __webpack_exports__ = {};
-// This entry needs to be wrapped in an IIFE because it needs to be isolated against other modules in the chunk.
-(() => {
-var exports = __webpack_exports__;
-
-Object.defineProperty(exports, "__esModule", ({ value: true }));
-const common_1 = __webpack_require__(1);
-const core_1 = __webpack_require__(2);
-const auth_service_module_1 = __webpack_require__(3);
-const swagger_1 = __webpack_require__(19);
-const config_1 = __webpack_require__(4);
-async function bootstrap() {
-    const app = await core_1.NestFactory.create(auth_service_module_1.AuthServiceModule);
-    app.useGlobalPipes(new common_1.ValidationPipe({ whitelist: true }));
-    app.enableCors();
-    const configService = app.get(config_1.ConfigService);
-    const port = configService.get('AUTH_SERVICE_PORT') || 8081;
-    const DEFAULT_TENANT_ID = 'f8e76dad-e710-4adb-ba82-18480109e0e7';
-    const swaggerConfig = new swagger_1.DocumentBuilder()
-        .setTitle('Event Core - Auth Service API')
-        .setDescription('Handles user login, registration, and authentication')
-        .setVersion('1.0')
-        .addBearerAuth()
-        .addServer(`http://localhost:${port}`)
-        .addApiKey({
-        type: 'apiKey',
-        name: 'X-Tenant-ID',
-        in: 'header',
-        description: 'Tenant ID for multi-tenancy',
-    }, 'X-Tenant-ID')
-        .build();
-    const document = swagger_1.SwaggerModule.createDocument(app, swaggerConfig);
-    swagger_1.SwaggerModule.setup('docs', app, document, {
-        swaggerOptions: {
-            persistAuthorization: true,
-            requestInterceptor: (req) => {
-                if (!req.headers['x-tenant-id']) {
-                    req.headers['x-tenant-id'] = DEFAULT_TENANT_ID;
-                }
-                return req;
-            },
-        },
-    });
-    app.getHttpAdapter().get('/docs-json', (req, res) => {
-        res.json(document);
-    });
-    await app.listen(port);
-    console.log(`🚀 Auth service running on port ${port}`);
-    console.log(`📚 Swagger available at http://localhost:${port}/docs`);
-    console.log(`📄 Swagger JSON available at http://localhost:${port}/docs-json`);
-}
-bootstrap();
-
-})();
-
+/******/ 	
+/******/ 	// startup
+/******/ 	// Load entry module and return exports
+/******/ 	// This entry module is referenced by other modules so it can't be inlined
+/******/ 	var __webpack_exports__ = __webpack_require__(0);
+/******/ 	
 /******/ })()
 ;

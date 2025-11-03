@@ -8,11 +8,10 @@ import {Public} from "@app/commons/decorators/guard.decorator";
 export class AuthController {
     constructor(private readonly authService: AuthService) {
     }
-    @Public()
-    @Post('login') async login(@Req() req, @Body() loginDto: LoginDto) {
+
+    @Public() @Post('login') async login(@Req() req, @Body() loginDto: LoginDto) {
         const tenantId = req.tenantId;
         const user = await this.authService.validateUser(tenantId, loginDto);
-        return this.authService.login(user,tenantId);
+        return this.authService.login(user, tenantId);
     }
-
 }

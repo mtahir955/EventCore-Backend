@@ -70,8 +70,8 @@ exports.AppModule = AppModule = __decorate([
                     });
                     await tempDataSource.initialize();
                     await tempDataSource.query(`CREATE SCHEMA IF NOT EXISTS ${schema}`);
-                    await tempDataSource.query(`CREATE SCHEMA IF NOT EXISTS "${schema2}"`);
                     await tempDataSource.query(`CREATE SCHEMA IF NOT EXISTS ${schema1}`);
+                    await tempDataSource.query(`CREATE SCHEMA IF NOT EXISTS "${schema2}"`);
                     await tempDataSource.destroy();
                     return {
                         type: dbType,

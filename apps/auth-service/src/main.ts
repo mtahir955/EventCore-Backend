@@ -3,6 +3,7 @@ import { NestFactory } from '@nestjs/core';
 import { AuthServiceModule } from './auth-service.module';
 import { DocumentBuilder, SwaggerModule } from '@nestjs/swagger';
 import { ConfigService } from '@nestjs/config';
+import * as bodyParser from 'body-parser';
 
 async function bootstrap() {
     const app = await NestFactory.create(AuthServiceModule);
@@ -10,6 +11,9 @@ async function bootstrap() {
     // Global validation
     app.useGlobalPipes(new ValidationPipe({ whitelist: true }));
     app.enableCors();
+
+    app.use(bodyParser.json({ limit: '5mb' }));
+    app.use(bodyParser.urlencoded({ extended: true }));
 
     const configService = app.get(ConfigService);
     const port = configService.get<number>('AUTH_SERVICE_PORT') || 8081;
