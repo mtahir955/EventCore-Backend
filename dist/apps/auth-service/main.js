@@ -42,9 +42,9 @@ Object.defineProperty(exports, "__esModule", ({ value: true }));
 const common_1 = __webpack_require__(1);
 const core_1 = __webpack_require__(2);
 const auth_service_module_1 = __webpack_require__(3);
-const swagger_1 = __webpack_require__(19);
+const swagger_1 = __webpack_require__(20);
 const config_1 = __webpack_require__(4);
-const bodyParser = __importStar(__webpack_require__(20));
+const bodyParser = __importStar(__webpack_require__(21));
 async function bootstrap() {
     const app = await core_1.NestFactory.create(auth_service_module_1.AuthServiceModule);
     app.useGlobalPipes(new common_1.ValidationPipe({ whitelist: true }));
@@ -126,8 +126,8 @@ const axios_1 = __webpack_require__(7);
 const tenant_database_provider_1 = __webpack_require__(8);
 const auth_controller_1 = __webpack_require__(11);
 const auth_service_1 = __webpack_require__(12);
-const tenant_middleware_1 = __webpack_require__(17);
-const jwt_auth_guard_1 = __webpack_require__(18);
+const tenant_middleware_1 = __webpack_require__(18);
+const jwt_auth_guard_1 = __webpack_require__(19);
 const core_1 = __webpack_require__(2);
 let AuthServiceModule = class AuthServiceModule {
     configure(consumer) {
@@ -375,9 +375,9 @@ var _a, _b;
 Object.defineProperty(exports, "__esModule", ({ value: true }));
 exports.AuthController = void 0;
 const auth_service_1 = __webpack_require__(12);
-const login_dto_1 = __webpack_require__(14);
+const login_dto_1 = __webpack_require__(15);
 const common_1 = __webpack_require__(1);
-const guard_decorator_1 = __webpack_require__(16);
+const guard_decorator_1 = __webpack_require__(17);
 let AuthController = class AuthController {
     authService;
     constructor(authService) {
@@ -410,12 +410,45 @@ exports.AuthController = AuthController = __decorate([
 /***/ (function(__unused_webpack_module, exports, __webpack_require__) {
 
 
+var __createBinding = (this && this.__createBinding) || (Object.create ? (function(o, m, k, k2) {
+    if (k2 === undefined) k2 = k;
+    var desc = Object.getOwnPropertyDescriptor(m, k);
+    if (!desc || ("get" in desc ? !m.__esModule : desc.writable || desc.configurable)) {
+      desc = { enumerable: true, get: function() { return m[k]; } };
+    }
+    Object.defineProperty(o, k2, desc);
+}) : (function(o, m, k, k2) {
+    if (k2 === undefined) k2 = k;
+    o[k2] = m[k];
+}));
+var __setModuleDefault = (this && this.__setModuleDefault) || (Object.create ? (function(o, v) {
+    Object.defineProperty(o, "default", { enumerable: true, value: v });
+}) : function(o, v) {
+    o["default"] = v;
+});
 var __decorate = (this && this.__decorate) || function (decorators, target, key, desc) {
     var c = arguments.length, r = c < 3 ? target : desc === null ? desc = Object.getOwnPropertyDescriptor(target, key) : desc, d;
     if (typeof Reflect === "object" && typeof Reflect.decorate === "function") r = Reflect.decorate(decorators, target, key, desc);
     else for (var i = decorators.length - 1; i >= 0; i--) if (d = decorators[i]) r = (c < 3 ? d(r) : c > 3 ? d(target, key, r) : d(target, key)) || r;
     return c > 3 && r && Object.defineProperty(target, key, r), r;
 };
+var __importStar = (this && this.__importStar) || (function () {
+    var ownKeys = function(o) {
+        ownKeys = Object.getOwnPropertyNames || function (o) {
+            var ar = [];
+            for (var k in o) if (Object.prototype.hasOwnProperty.call(o, k)) ar[ar.length] = k;
+            return ar;
+        };
+        return ownKeys(o);
+    };
+    return function (mod) {
+        if (mod && mod.__esModule) return mod;
+        var result = {};
+        if (mod != null) for (var k = ownKeys(mod), i = 0; i < k.length; i++) if (k[i] !== "default") __createBinding(result, mod, k[i]);
+        __setModuleDefault(result, mod);
+        return result;
+    };
+})();
 var __metadata = (this && this.__metadata) || function (k, v) {
     if (typeof Reflect === "object" && typeof Reflect.metadata === "function") return Reflect.metadata(k, v);
 };
@@ -431,6 +464,7 @@ const rxjs_1 = __webpack_require__(13);
 const jwt_1 = __webpack_require__(6);
 const auth_token_1 = __webpack_require__(10);
 const config_1 = __webpack_require__(4);
+const bcrypt = __importStar(__webpack_require__(14));
 let AuthService = class AuthService {
     tenantConnectionFactory;
     configService;
@@ -454,7 +488,7 @@ let AuthService = class AuthService {
             if (!user) {
                 throw new common_1.HttpException('User not found', common_1.HttpStatus.NOT_FOUND);
             }
-            const isPasswordValid = password === user.password;
+            const isPasswordValid = await bcrypt.compare(password, user.password);
             if (!isPasswordValid) {
                 throw new common_1.HttpException('Invalid credentials', common_1.HttpStatus.UNAUTHORIZED);
             }
@@ -498,6 +532,12 @@ module.exports = require("rxjs");
 
 /***/ }),
 /* 14 */
+/***/ ((module) => {
+
+module.exports = require("bcrypt");
+
+/***/ }),
+/* 15 */
 /***/ (function(__unused_webpack_module, exports, __webpack_require__) {
 
 
@@ -512,7 +552,7 @@ var __metadata = (this && this.__metadata) || function (k, v) {
 };
 Object.defineProperty(exports, "__esModule", ({ value: true }));
 exports.LoginDto = void 0;
-const class_validator_1 = __webpack_require__(15);
+const class_validator_1 = __webpack_require__(16);
 class LoginDto {
     email;
     password;
@@ -535,13 +575,13 @@ __decorate([
 
 
 /***/ }),
-/* 15 */
+/* 16 */
 /***/ ((module) => {
 
 module.exports = require("class-validator");
 
 /***/ }),
-/* 16 */
+/* 17 */
 /***/ ((__unused_webpack_module, exports, __webpack_require__) => {
 
 
@@ -554,7 +594,7 @@ exports.Public = Public;
 
 
 /***/ }),
-/* 17 */
+/* 18 */
 /***/ (function(__unused_webpack_module, exports, __webpack_require__) {
 
 
@@ -584,7 +624,7 @@ exports.TenantMiddleware = TenantMiddleware = __decorate([
 
 
 /***/ }),
-/* 18 */
+/* 19 */
 /***/ (function(__unused_webpack_module, exports, __webpack_require__) {
 
 
@@ -604,7 +644,7 @@ const common_1 = __webpack_require__(1);
 const core_1 = __webpack_require__(2);
 const jwt_1 = __webpack_require__(6);
 const config_1 = __webpack_require__(4);
-const guard_decorator_1 = __webpack_require__(16);
+const guard_decorator_1 = __webpack_require__(17);
 let JwtAuthGuard = class JwtAuthGuard {
     jwtService;
     configService;
@@ -652,13 +692,13 @@ exports.JwtAuthGuard = JwtAuthGuard = __decorate([
 
 
 /***/ }),
-/* 19 */
+/* 20 */
 /***/ ((module) => {
 
 module.exports = require("@nestjs/swagger");
 
 /***/ }),
-/* 20 */
+/* 21 */
 /***/ ((module) => {
 
 module.exports = require("body-parser");

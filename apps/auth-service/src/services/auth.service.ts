@@ -6,6 +6,7 @@ import {JwtService} from '@nestjs/jwt';
 import {AuthToken} from '../entities/auth.token';
 import {DataSource} from 'typeorm';
 import {ConfigService} from '@nestjs/config';
+import * as bcrypt from 'bcrypt';
 
 @Injectable()
 export class AuthService {
@@ -28,8 +29,7 @@ export class AuthService {
             }
 
             // 🔹 Use bcrypt to verify password
-            // const isPasswordValid = await bcrypt.compare(password, user.password);
-            const isPasswordValid = password === user.password;
+            const isPasswordValid = await bcrypt.compare(password, user.password);
             if (!isPasswordValid) {
                 throw new HttpException('Invalid credentials', HttpStatus.UNAUTHORIZED);
             }
