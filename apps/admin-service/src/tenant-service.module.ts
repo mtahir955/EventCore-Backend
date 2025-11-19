@@ -7,11 +7,11 @@ import {TenantConnectionService} from "./services/tenant-connection.service";
 
 
 @Module({
-    imports: [TypeOrmModule.forFeature([Tenant]), // Register the Tenant entity
+    imports: [TypeOrmModule.forFeature([Tenant]),
     ],
     controllers: [TenantController],
     providers: [TenantService, TenantConnectionService],
-    exports: [TenantService, TenantConnectionService], // Export for other modules to use
+    exports: [TenantService, TenantConnectionService],
 })
 export class TenantServiceModule {
 }

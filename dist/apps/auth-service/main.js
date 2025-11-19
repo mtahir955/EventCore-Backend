@@ -48,12 +48,11 @@ const bodyParser = __importStar(__webpack_require__(21));
 async function bootstrap() {
     const app = await core_1.NestFactory.create(auth_service_module_1.AuthServiceModule);
     app.useGlobalPipes(new common_1.ValidationPipe({ whitelist: true }));
-    app.enableCors();
     app.use(bodyParser.json({ limit: '5mb' }));
     app.use(bodyParser.urlencoded({ extended: true }));
     const configService = app.get(config_1.ConfigService);
     const port = configService.get('AUTH_SERVICE_PORT') || 8081;
-    const DEFAULT_TENANT_ID = 'f8e76dad-e710-4adb-ba82-18480109e0e7';
+    const DEFAULT_TENANT_ID = configService.get('DEFAULT_TENANT_ID');
     const swaggerConfig = new swagger_1.DocumentBuilder()
         .setTitle('Event Core - Auth Service API')
         .setDescription('Handles user login, registration, and authentication')
@@ -385,8 +384,16 @@ let AuthController = class AuthController {
     }
     async login(req, loginDto) {
         const tenantId = req.tenantId;
-        const user = await this.authService.validateUser(tenantId, loginDto);
-        return this.authService.login(user, tenantId);
+        try {
+            const user = await this.authService.validateUser(tenantId, loginDto);
+            return await this.authService.login(user, tenantId);
+        }
+        catch (error) {
+            if (error instanceof common_1.HttpException) {
+                throw error;
+            }
+            throw new common_1.HttpException('Login failed', common_1.HttpStatus.INTERNAL_SERVER_ERROR);
+        }
     }
 };
 exports.AuthController = AuthController;
@@ -486,16 +493,22 @@ let AuthService = class AuthService {
             }));
             const user = response.data;
             if (!user) {
+                console.log("User not found");
                 throw new common_1.HttpException('User not found', common_1.HttpStatus.NOT_FOUND);
             }
             const isPasswordValid = await bcrypt.compare(password, user.password);
             if (!isPasswordValid) {
+                console.log("Invaid password");
                 throw new common_1.HttpException('Invalid credentials', common_1.HttpStatus.UNAUTHORIZED);
             }
             return user;
         }
         catch (error) {
-            throw new common_1.HttpException(error.response?.data?.message || 'User service error', error.response?.status || common_1.HttpStatus.INTERNAL_SERVER_ERROR);
+            if (error instanceof common_1.HttpException) {
+                throw error;
+            }
+            console.error("Unexpected error:", error);
+            throw new common_1.HttpException('User service error', common_1.HttpStatus.INTERNAL_SERVER_ERROR);
         }
     }
     async login(user, tenantId) {

@@ -10,7 +10,11 @@ async function bootstrap() {
 
     // Global validation
     app.useGlobalPipes(new ValidationPipe({ whitelist: true }));
-    app.enableCors();
+    // app.enableCors({
+    //     origin: '*',
+    //     methods: 'GET,HEAD,PUT,PATCH,POST,DELETE',
+    //     allowedHeaders: 'Content-Type, Authorization, tenant-id',
+    // });
 
     app.use(bodyParser.json({ limit: '5mb' }));
     app.use(bodyParser.urlencoded({ extended: true }));
@@ -18,7 +22,7 @@ async function bootstrap() {
     const configService = app.get(ConfigService);
     const port = configService.get<number>('AUTH_SERVICE_PORT') || 8081;
 
-    const DEFAULT_TENANT_ID = 'f8e76dad-e710-4adb-ba82-18480109e0e7';
+    const DEFAULT_TENANT_ID = configService.get<number>('DEFAULT_TENANT_ID');
 
     const swaggerConfig = new DocumentBuilder()
         .setTitle('Event Core - Auth Service API')

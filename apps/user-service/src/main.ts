@@ -16,12 +16,12 @@ async function bootstrap() {
         }),
     );
 
-    app.enableCors();
+    // app.enableCors();
 
     const configService = app.get(ConfigService);
     const port = configService.get<number>('USER_SERVICE_PORT') || 8083;
 
-    const DEFAULT_TENANT_ID = 'f8e76dad-e710-4adb-ba82-18480109e0e7';
+    const DEFAULT_TENANT_ID = configService.get<number>('DEFAULT_TENANT_ID');
 
     // --- Swagger Config ---
     const swaggerConfig = new DocumentBuilder()

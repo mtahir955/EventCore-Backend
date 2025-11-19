@@ -54,11 +54,6 @@ async function bootstrap() {
         whitelist: true, transform: true,
     }));
     const logger = new common_1.Logger('Gateway');
-    app.enableCors({
-        origin: '*',
-        methods: 'GET,HEAD,PUT,PATCH,POST,DELETE',
-        allowedHeaders: 'Content-Type, Authorization, tenant-id',
-    });
     app.use(bodyParser.json({ limit: '50mb' }));
     app.use(bodyParser.urlencoded({ limit: '50mb', extended: true }));
     const upload = (0, multer_1.default)();
@@ -158,11 +153,16 @@ let GatewayController = class GatewayController {
     }
     async proxy(req, res) {
         try {
-            const data = await this.gatewayService.forwardRequest(req);
-            res.status(200).send(data);
+            const result = await this.gatewayService.forwardRequest(req);
+            res.status(result.statusCode || 200).send(result.data ?? result);
         }
         catch (err) {
-            res.status(500).send({ message: err.message });
+            const status = err.status || err.statusCode || 500;
+            const message = err.message || 'Internal server error';
+            res.status(status).send({
+                statusCode: status,
+                message: message,
+            });
         }
     }
 };

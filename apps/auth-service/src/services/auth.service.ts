@@ -25,19 +25,32 @@ export class AuthService {
 
             const user = response.data;
             if (!user) {
+                console.log("User not found")
                 throw new HttpException('User not found', HttpStatus.NOT_FOUND);
             }
 
             // 🔹 Use bcrypt to verify password
             const isPasswordValid = await bcrypt.compare(password, user.password);
             if (!isPasswordValid) {
+                console.log("Invaid password")
                 throw new HttpException('Invalid credentials', HttpStatus.UNAUTHORIZED);
             }
 
             return user;
-        } catch (error) {
-            throw new HttpException(error.response?.data?.message || 'User service error', error.response?.status || HttpStatus.INTERNAL_SERVER_ERROR,);
+        }catch (error) {
+            if (error instanceof HttpException) {
+                // Keep original error (401, 404, etc.)
+                throw error;
+            }
+
+            console.error("Unexpected error:", error);
+
+            throw new HttpException(
+                'User service error',
+                HttpStatus.INTERNAL_SERVER_ERROR,
+            );
         }
+
     }
 
     async login(user: any, tenantId: string) {

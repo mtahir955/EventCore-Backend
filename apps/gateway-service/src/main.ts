@@ -14,12 +14,12 @@ async function bootstrap() {
 
     const logger = new Logger('Gateway');
 
-    // Enable CORS
-    app.enableCors({
-        origin: '*',
-        methods: 'GET,HEAD,PUT,PATCH,POST,DELETE',
-        allowedHeaders: 'Content-Type, Authorization, tenant-id',
-    });
+    // // Enable CORS
+    // app.enableCors({
+    //     origin: '*',
+    //     methods: 'GET,HEAD,PUT,PATCH,POST,DELETE',
+    //     allowedHeaders: 'Content-Type, Authorization, tenant-id',
+    // });
 
     // Body parsing
     app.use(bodyParser.json({limit: '50mb'}));

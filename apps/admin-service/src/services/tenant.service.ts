@@ -14,8 +14,9 @@ export class TenantService {
 
     async create(createTenantDto: CreateTenantDto, createdBy?: string): Promise<Tenant> {
         const dbName = createTenantDto.dbName || `tenant_${Date.now()}`;
-        const dbUsername = `tenant_user_${Date.now()}`;
-        const dbPassword = Math.random().toString(36).substring(2, 12);
+        const tenantName = createTenantDto.name;
+        const dbUsername = `tenant_user_${tenantName}`;
+        const dbPassword = `tenant_user_${tenantName}`;
 
         // Create actual PostgreSQL database and user
         await this.createTenantDatabase(dbName, dbUsername, dbPassword);

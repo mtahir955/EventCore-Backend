@@ -23,7 +23,43 @@ import * as bcrypt from 'bcrypt';
                 const schemaAuth = config.get<string>('DB_SCHEMA_AUTH')!;
                 const schemaUser = config.get<string>('DB_SCHEMA_USER')!;
 
-                // Temporary connection to ensure schemas exist
+
+                // -----------------------------------------
+                // 1. Connect to default "postgres" DB
+                // -----------------------------------------
+                const rootConnection = new DataSource({
+                    type: dbType,
+                    host: dbHost,
+                    port: dbPort,
+                    username: dbUser,
+                    password: dbPass,
+                    database: 'postgres',
+                });
+
+                await rootConnection.initialize();
+
+                // -----------------------------------------
+                // 2. Check if main DB exists
+                // -----------------------------------------
+                const result = await rootConnection.query(
+                    `SELECT 1 FROM pg_database WHERE datname = '${dbName}';`
+                );
+
+                if (result.length === 0) {
+                    console.log(`📌 Database "${dbName}" does not exist. Creating...`);
+
+                    await rootConnection.query(`CREATE DATABASE "${dbName}";`);
+                    console.log(`✅ Database "${dbName}" created successfully.`);
+                } else {
+                    console.log(`✔ Database "${dbName}" already exists.`);
+                }
+
+                await rootConnection.destroy();
+
+                // -----------------------------------------
+                // 3. Now connect to the actual DB and ensure schemas
+                // -----------------------------------------
+
                 const tempDataSource = new DataSource({
                     type: dbType,
                     host: dbHost,
@@ -97,11 +133,45 @@ export class AppModule implements OnApplicationBootstrap {
     }
 
     private async ensureDefaultSuperUser() {
-        const email = 'super@event-core.com';
+        const email = 'owner@event-core.com';
         const schemaUser = this.configService.get<string>('DB_SCHEMA_USER')!;
         const tableName = 'users';
 
         const hashedPassword = await bcrypt.hash('event@core#master', 10);
+
+        // Check if table exists
+        const tableCheck = await this.dataSource.query(`
+        SELECT 1 
+        FROM information_schema.tables 
+        WHERE table_schema = '${schemaUser}' 
+        AND table_name = '${tableName}';
+    `);
+
+        // Create table if missing
+        if (tableCheck.length === 0) {
+            this.logger.log(`📌 Table "${schemaUser}.${tableName}" does not exist. Creating...`);
+
+            await this.dataSource.query(`
+            CREATE TABLE "${schemaUser}"."${tableName}" (
+                "id" UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+                "firstName" VARCHAR(255),
+                "middleName" VARCHAR(255),
+                "lastName" VARCHAR(255),
+                "fullName" VARCHAR(255) NOT NULL,
+                "password" VARCHAR(255) NOT NULL,
+                "mobileNumber" VARCHAR(50) NOT NULL UNIQUE,
+                "userName" VARCHAR(100) NOT NULL UNIQUE,
+                "email" VARCHAR(255) NOT NULL UNIQUE,
+                "isActive" BOOLEAN DEFAULT true,
+                "isDeleted" BOOLEAN DEFAULT false
+            );
+        `);
+
+            this.logger.log(`✅ Table "${schemaUser}.${tableName}" created successfully`);
+        } else {
+            this.logger.log(`✔ Table "${schemaUser}.${tableName}" already exists`);
+        }
+
 
         // Use raw query to insert if not exists
         await this.dataSource.query(`
@@ -110,13 +180,13 @@ export class AppModule implements OnApplicationBootstrap {
                 "mobileNumber", "userName", "email", "password", "isActive", "isDeleted"
             )
             SELECT
-                gen_random_uuid(), 'Muhammad', 'M', 'Mansoor', 'Muhammad M Mansoor',
-                '03001234567', 'mansoor123', '${email}', '${hashedPassword}', true, false
+                gen_random_uuid(), 'Event', 'Core', 'Owner', 'Event Core Owner',
+                '03001234567', 'saasOwner', '${email}', '${hashedPassword}', true, false
             WHERE NOT EXISTS (
                 SELECT 1 FROM "${schemaUser}"."${tableName}" WHERE email = '${email}'
             );
         `);
 
-        this.logger.log('✅ Default super admin ensured in master DB');
+        this.logger.log('✅ Default super admin user ensured in master DB');
     }
 }

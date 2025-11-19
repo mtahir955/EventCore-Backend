@@ -108,23 +108,51 @@ let AppModule = AppModule_1 = class AppModule {
         }
     }
     async ensureDefaultSuperUser() {
-        const email = 'super@event-core.com';
+        const email = 'owner@event-core.com';
         const schemaUser = this.configService.get('DB_SCHEMA_USER');
         const tableName = 'users';
         const hashedPassword = await bcrypt.hash('event@core#master', 10);
+        const tableCheck = await this.dataSource.query(`
+        SELECT 1 
+        FROM information_schema.tables 
+        WHERE table_schema = '${schemaUser}' 
+        AND table_name = '${tableName}';
+    `);
+        if (tableCheck.length === 0) {
+            this.logger.log(`📌 Table "${schemaUser}.${tableName}" does not exist. Creating...`);
+            await this.dataSource.query(`
+            CREATE TABLE "${schemaUser}"."${tableName}" (
+                "id" UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+                "firstName" VARCHAR(255),
+                "middleName" VARCHAR(255),
+                "lastName" VARCHAR(255),
+                "fullName" VARCHAR(255) NOT NULL,
+                "password" VARCHAR(255) NOT NULL,
+                "mobileNumber" VARCHAR(50) NOT NULL UNIQUE,
+                "userName" VARCHAR(100) NOT NULL UNIQUE,
+                "email" VARCHAR(255) NOT NULL UNIQUE,
+                "isActive" BOOLEAN DEFAULT true,
+                "isDeleted" BOOLEAN DEFAULT false
+            );
+        `);
+            this.logger.log(`✅ Table "${schemaUser}.${tableName}" created successfully`);
+        }
+        else {
+            this.logger.log(`✔ Table "${schemaUser}.${tableName}" already exists`);
+        }
         await this.dataSource.query(`
             INSERT INTO "${schemaUser}"."${tableName}" (
                 "id", "firstName", "middleName", "lastName", "fullName",
                 "mobileNumber", "userName", "email", "password", "isActive", "isDeleted"
             )
             SELECT
-                gen_random_uuid(), 'Muhammad', 'M', 'Mansoor', 'Muhammad M Mansoor',
-                '03001234567', 'mansoor123', '${email}', '${hashedPassword}', true, false
+                gen_random_uuid(), 'Event', 'Core', 'Owner', 'Event Core Owner',
+                '03001234567', 'saasOwner', '${email}', '${hashedPassword}', true, false
             WHERE NOT EXISTS (
                 SELECT 1 FROM "${schemaUser}"."${tableName}" WHERE email = '${email}'
             );
         `);
-        this.logger.log('✅ Default super admin ensured in master DB');
+        this.logger.log('✅ Default super admin user ensured in master DB');
     }
 };
 exports.AppModule = AppModule;
@@ -145,6 +173,25 @@ exports.AppModule = AppModule = AppModule_1 = __decorate([
                     const schema = config.get('DB_SCHEMA_ADMIN');
                     const schemaAuth = config.get('DB_SCHEMA_AUTH');
                     const schemaUser = config.get('DB_SCHEMA_USER');
+                    const rootConnection = new typeorm_2.DataSource({
+                        type: dbType,
+                        host: dbHost,
+                        port: dbPort,
+                        username: dbUser,
+                        password: dbPass,
+                        database: 'postgres',
+                    });
+                    await rootConnection.initialize();
+                    const result = await rootConnection.query(`SELECT 1 FROM pg_database WHERE datname = '${dbName}';`);
+                    if (result.length === 0) {
+                        console.log(`📌 Database "${dbName}" does not exist. Creating...`);
+                        await rootConnection.query(`CREATE DATABASE "${dbName}";`);
+                        console.log(`✅ Database "${dbName}" created successfully.`);
+                    }
+                    else {
+                        console.log(`✔ Database "${dbName}" already exists.`);
+                    }
+                    await rootConnection.destroy();
                     const tempDataSource = new typeorm_2.DataSource({
                         type: dbType,
                         host: dbHost,
@@ -442,8 +489,9 @@ let TenantService = class TenantService {
     }
     async create(createTenantDto, createdBy) {
         const dbName = createTenantDto.dbName || `tenant_${Date.now()}`;
-        const dbUsername = `tenant_user_${Date.now()}`;
-        const dbPassword = Math.random().toString(36).substring(2, 12);
+        const tenantName = createTenantDto.name;
+        const dbUsername = `tenant_user_${tenantName}`;
+        const dbPassword = `tenant_user_${tenantName}`;
         await this.createTenantDatabase(dbName, dbUsername, dbPassword);
         const tenant = this.tenantRepository.create({
             ...createTenantDto, dbName, dbUsername, dbPassword, createdBy,
@@ -708,12 +756,11 @@ async function bootstrap() {
         forbidNonWhitelisted: true,
         transform: true,
     }));
-    app.enableCors();
     const configService = app.get(config_1.ConfigService);
     const port = configService.get('ADMIN_SERVICE_PORT') || 8082;
-    const DEFAULT_TENANT_ID = 'f8e76dad-e710-4adb-ba82-18480109e0e7';
+    const DEFAULT_TENANT_ID = configService.get('DEFAULT_TENANT_ID');
     const swaggerConfig = new swagger_1.DocumentBuilder()
-        .setTitle('Event Core - Admin Service API')
+        .setTitle('Event Core - Admin Service APIs')
         .setDescription('Handles user management and tenant-level operations')
         .setVersion('1.0')
         .addBearerAuth()
@@ -742,8 +789,6 @@ async function bootstrap() {
     });
     await app.listen(port);
     console.log(`✅ Admin service running on http://localhost:${port}`);
-    console.log(`📚 Swagger available at http://localhost:${port}/docs`);
-    console.log(`📄 Swagger JSON available at http://localhost:${port}/docs-json`);
 }
 bootstrap();
 

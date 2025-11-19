@@ -14,20 +14,24 @@ async function bootstrap() {
         transform: true,
     }));
 
-    // Enable CORS
-    app.enableCors();
+    // // Enable CORS
+    // app.enableCors({
+    //     origin: '*',
+    //     methods: 'GET,HEAD,PUT,PATCH,POST,DELETE',
+    //     allowedHeaders: 'Content-Type, Authorization, tenant-id',
+    // });
 
     const configService = app.get(ConfigService);
     const port = configService.get<number>('ADMIN_SERVICE_PORT') || 8082;
 
-    const DEFAULT_TENANT_ID = 'f8e76dad-e710-4adb-ba82-18480109e0e7';
+    const DEFAULT_TENANT_ID = configService.get<number>('DEFAULT_TENANT_ID');
 
     // --- Swagger Config ---
     const swaggerConfig = new DocumentBuilder()
-        .setTitle('Event Core - Admin Service API')
+        .setTitle('Event Core - Admin Service APIs')
         .setDescription('Handles user management and tenant-level operations')
         .setVersion('1.0')
-        .addBearerAuth() // JWT auth
+        .addBearerAuth()
         .addServer(`http://localhost:${port}`)
         .addApiKey(
             {
@@ -63,8 +67,8 @@ async function bootstrap() {
     // Start the server
     await app.listen(port);
     console.log(`✅ Admin service running on http://localhost:${port}`);
-    console.log(`📚 Swagger available at http://localhost:${port}/docs`);
-    console.log(`📄 Swagger JSON available at http://localhost:${port}/docs-json`);
+    // console.log(`📚 Swagger available at http://localhost:${port}/docs`);
+    // console.log(`📄 Swagger JSON available at http://localhost:${port}/docs-json`);
 }
 
 bootstrap();
