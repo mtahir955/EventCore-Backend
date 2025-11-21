@@ -45,9 +45,10 @@ Object.defineProperty(exports, "__esModule", ({ value: true }));
 const core_1 = __webpack_require__(1);
 const gateway_service_module_1 = __webpack_require__(2);
 const common_1 = __webpack_require__(3);
-const bodyParser = __importStar(__webpack_require__(10));
+const bodyParser = __importStar(__webpack_require__(21));
 const config_1 = __webpack_require__(5);
-const multer_1 = __importDefault(__webpack_require__(11));
+const multer_1 = __importDefault(__webpack_require__(22));
+const swagger_1 = __webpack_require__(23);
 async function bootstrap() {
     const app = await core_1.NestFactory.create(gateway_service_module_1.GatewayServiceModule, { cors: true });
     app.useGlobalPipes(new common_1.ValidationPipe({
@@ -64,8 +65,36 @@ async function bootstrap() {
     });
     const configService = app.get(config_1.ConfigService);
     const port = configService.get('GATEWAY_SERVICE_PORT') || 8080;
+    const SUPER_ADMIN_TENANT_ID = configService.get('SUPER_ADMIN_TENANT_ID') ||
+        '9923a60e-1049-412c-a67c-386157b63ed8';
+    const swaggerConfig = new swagger_1.DocumentBuilder()
+        .setTitle('Event Core - Gateway API')
+        .setDescription(`API Gateway for Event Core multi-tenant system. Access all service documentation through /docs`)
+        .setVersion('1.0')
+        .addBearerAuth()
+        .addApiKey({
+        type: 'apiKey',
+        name: 'X-Tenant-ID',
+        in: 'header',
+        description: `Tenant ID for multi-tenancy. If not provided, defaults to Super Admin Tenant ID: ${SUPER_ADMIN_TENANT_ID}`,
+    }, 'X-Tenant-ID')
+        .addServer(`http://localhost:${port}`, 'Gateway Server')
+        .build();
+    const document = swagger_1.SwaggerModule.createDocument(app, swaggerConfig);
+    swagger_1.SwaggerModule.setup('api', app, document, {
+        swaggerOptions: {
+            persistAuthorization: true,
+        },
+        customSiteTitle: 'Event Core - Gateway API',
+    });
     await app.listen(port);
     logger.log(`🚀 Gateway Service running on port ${port}`);
+    logger.log(`📚 Documentation Index: http://localhost:${port}/docs`);
+    logger.log(`📚 Unified Docs (All Services): http://localhost:${port}/docs/all`);
+    logger.log(`📚 Admin Service Docs: http://localhost:${port}/docs/admin`);
+    logger.log(`📚 Auth Service Docs: http://localhost:${port}/docs/auth`);
+    logger.log(`📚 User Service Docs: http://localhost:${port}/docs/users`);
+    logger.log(`📚 Gateway API Docs: http://localhost:${port}/api`);
 }
 bootstrap();
 
@@ -94,14 +123,22 @@ const axios_1 = __webpack_require__(4);
 const config_1 = __webpack_require__(5);
 const gateway_controller_1 = __webpack_require__(6);
 const gateway_service_1 = __webpack_require__(7);
+const docs_controller_1 = __webpack_require__(10);
+const commons_1 = __webpack_require__(12);
 let GatewayServiceModule = class GatewayServiceModule {
 };
 exports.GatewayServiceModule = GatewayServiceModule;
 exports.GatewayServiceModule = GatewayServiceModule = __decorate([
     (0, common_1.Module)({
-        imports: [config_1.ConfigModule.forRoot({
+        imports: [
+            config_1.ConfigModule.forRoot({
                 isGlobal: true,
-            }), axios_1.HttpModule,], controllers: [gateway_controller_1.GatewayController], providers: [gateway_service_1.GatewayService],
+            }),
+            axios_1.HttpModule,
+            commons_1.CommonsModule,
+        ],
+        controllers: [docs_controller_1.DocsController, gateway_controller_1.GatewayController],
+        providers: [gateway_service_1.GatewayService],
     })
 ], GatewayServiceModule);
 
@@ -152,6 +189,9 @@ let GatewayController = class GatewayController {
         this.gatewayService = gatewayService;
     }
     async proxy(req, res) {
+        if (req.path.startsWith('/docs') || req.path.startsWith('/api')) {
+            return res.status(404).json({ message: 'Route not found' });
+        }
         try {
             const result = await this.gatewayService.forwardRequest(req);
             res.status(result.statusCode || 200).send(result.data ?? result);
@@ -210,12 +250,17 @@ let GatewayService = GatewayService_1 = class GatewayService {
     httpService;
     logger = new common_1.Logger(GatewayService_1.name);
     serviceMap = {
-        auth: 'http://localhost:8081', admin: 'http://localhost:8082', users: 'http://localhost:8083',
+        auth: 'http://localhost:8081',
+        admin: 'http://localhost:8082',
+        users: 'http://localhost:8083',
     };
     constructor(httpService) {
         this.httpService = httpService;
     }
     async forwardRequest(req) {
+        if (req.path.startsWith('/docs')) {
+            throw new Error('Docs routes should be handled by DocsController');
+        }
         const [_, serviceName, ...pathParts] = req.path.split('/');
         const baseUrl = this.serviceMap[serviceName];
         if (!baseUrl) {
@@ -297,15 +342,874 @@ module.exports = require("form-data");
 
 /***/ }),
 /* 10 */
+/***/ (function(__unused_webpack_module, exports, __webpack_require__) {
+
+
+var __decorate = (this && this.__decorate) || function (decorators, target, key, desc) {
+    var c = arguments.length, r = c < 3 ? target : desc === null ? desc = Object.getOwnPropertyDescriptor(target, key) : desc, d;
+    if (typeof Reflect === "object" && typeof Reflect.decorate === "function") r = Reflect.decorate(decorators, target, key, desc);
+    else for (var i = decorators.length - 1; i >= 0; i--) if (d = decorators[i]) r = (c < 3 ? d(r) : c > 3 ? d(target, key, r) : d(target, key)) || r;
+    return c > 3 && r && Object.defineProperty(target, key, r), r;
+};
+var __metadata = (this && this.__metadata) || function (k, v) {
+    if (typeof Reflect === "object" && typeof Reflect.metadata === "function") return Reflect.metadata(k, v);
+};
+var __param = (this && this.__param) || function (paramIndex, decorator) {
+    return function (target, key) { decorator(target, key, paramIndex); }
+};
+var _a, _b;
+Object.defineProperty(exports, "__esModule", ({ value: true }));
+exports.DocsController = void 0;
+const common_1 = __webpack_require__(3);
+const axios_1 = __webpack_require__(4);
+const rxjs_1 = __webpack_require__(8);
+const config_1 = __webpack_require__(5);
+const guard_decorator_1 = __webpack_require__(11);
+let DocsController = class DocsController {
+    httpService;
+    configService;
+    serviceMap = {
+        admin: {
+            name: 'Admin Service',
+            url: 'http://localhost:8082',
+            path: '/admin/docs',
+        },
+        auth: {
+            name: 'Auth Service',
+            url: 'http://localhost:8081',
+            path: '/auth/docs',
+        },
+        users: {
+            name: 'User Service',
+            url: 'http://localhost:8083',
+            path: '/users/docs',
+        },
+    };
+    constructor(httpService, configService) {
+        this.httpService = httpService;
+        this.configService = configService;
+    }
+    async getDocsIndex(res) {
+        const html = `
+<!DOCTYPE html>
+<html>
+<head>
+    <title>Event Core - API Documentation</title>
+    <style>
+        * { margin: 0; padding: 0; box-sizing: border-box; }
+        body {
+            font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Oxygen, Ubuntu, Cantarell, sans-serif;
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            min-height: 100vh;
+            padding: 40px 20px;
+        }
+        .container {
+            max-width: 1200px;
+            margin: 0 auto;
+        }
+        .header {
+            text-align: center;
+            color: white;
+            margin-bottom: 50px;
+        }
+        .header h1 {
+            font-size: 3em;
+            margin-bottom: 10px;
+            text-shadow: 2px 2px 4px rgba(0,0,0,0.2);
+        }
+        .header p {
+            font-size: 1.2em;
+            opacity: 0.9;
+        }
+        .services-grid {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(300px, 1fr));
+            gap: 30px;
+            margin-top: 40px;
+        }
+        .service-card {
+            background: white;
+            border-radius: 15px;
+            padding: 30px;
+            box-shadow: 0 10px 30px rgba(0,0,0,0.2);
+            transition: transform 0.3s, box-shadow 0.3s;
+            cursor: pointer;
+        }
+        .service-card:hover {
+            transform: translateY(-5px);
+            box-shadow: 0 15px 40px rgba(0,0,0,0.3);
+        }
+        .service-card h2 {
+            color: #667eea;
+            margin-bottom: 15px;
+            font-size: 1.8em;
+        }
+        .service-card p {
+            color: #666;
+            margin-bottom: 20px;
+            line-height: 1.6;
+        }
+        .service-card a {
+            display: inline-block;
+            background: #667eea;
+            color: white;
+            padding: 12px 24px;
+            border-radius: 8px;
+            text-decoration: none;
+            font-weight: bold;
+            transition: background 0.3s;
+        }
+        .service-card a:hover {
+            background: #764ba2;
+        }
+        .info-box {
+            background: rgba(255,255,255,0.2);
+            border-radius: 10px;
+            padding: 20px;
+            margin-top: 30px;
+            color: white;
+        }
+        .info-box h3 {
+            margin-bottom: 10px;
+        }
+        .info-box code {
+            background: rgba(0,0,0,0.2);
+            padding: 2px 8px;
+            border-radius: 4px;
+            font-family: 'Courier New', monospace;
+        }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <div class="header">
+            <h1>🚀 Event Core API Documentation</h1>
+            <p>Multi-Tenant Event Management System</p>
+        </div>
+
+        <div class="services-grid">
+            <div class="service-card" onclick="window.location.href='/docs/admin'">
+                <h2>🔧 Admin Service</h2>
+                <p>Tenant management, RBAC setup, and super admin operations</p>
+                <a href="/docs/admin">View Documentation →</a>
+            </div>
+
+            <div class="service-card" onclick="window.location.href='/docs/auth'">
+                <h2>🔐 Auth Service</h2>
+                <p>User authentication, login, signup (email & OAuth), and password management</p>
+                <a href="/docs/auth">View Documentation →</a>
+            </div>
+
+            <div class="service-card" onclick="window.location.href='/docs/users'">
+                <h2>👥 User Service</h2>
+                <p>User management, roles, permissions, and BUYER signup</p>
+                <a href="/docs/users">View Documentation →</a>
+            </div>
+        </div>
+
+        <div class="info-box">
+            <h3>📝 Quick Info</h3>
+            <p><strong>Default Tenant ID:</strong> <code>9923a60e-1049-412c-a67c-386157b63ed8</code></p>
+            <p><strong>Gateway Port:</strong> <code>8080</code></p>
+            <p>All services support the <code>X-Tenant-ID</code> header. If not provided, the default Super Admin Tenant ID will be used.</p>
+        </div>
+    </div>
+</body>
+</html>
+        `;
+        res.setHeader('Content-Type', 'text/html');
+        res.send(html);
+    }
+    async getAdminDocs(req, res) {
+        return this.proxySwaggerUI('admin', req, res);
+    }
+    async getAuthDocs(req, res) {
+        return this.proxySwaggerUI('auth', req, res);
+    }
+    async getUserDocs(req, res) {
+        return this.proxySwaggerUI('users', req, res);
+    }
+    async getAllDocsJson(res) {
+        try {
+            const services = ['admin', 'auth', 'users'];
+            const docs = {
+                openapi: '3.0.0',
+                info: {
+                    title: 'Event Core - All Services API',
+                    description: 'Aggregated API documentation for all Event Core services',
+                    version: '1.0.0',
+                },
+                servers: [
+                    { url: 'http://localhost:8080', description: 'Gateway Server' },
+                ],
+                paths: {},
+                components: {
+                    schemas: {},
+                    securitySchemes: {
+                        bearerAuth: {
+                            type: 'http',
+                            scheme: 'bearer',
+                            bearerFormat: 'JWT',
+                        },
+                        apiKeyAuth: {
+                            type: 'apiKey',
+                            in: 'header',
+                            name: 'X-Tenant-ID',
+                        },
+                    },
+                },
+            };
+            for (const service of services) {
+                try {
+                    const serviceInfo = this.serviceMap[service];
+                    const response = await (0, rxjs_1.firstValueFrom)(this.httpService.get(`${serviceInfo.url}/docs-json`));
+                    if (response.data && response.data.paths) {
+                        Object.keys(response.data.paths).forEach(path => {
+                            const prefixedPath = `/${service}${path}`;
+                            docs.paths[prefixedPath] = response.data.paths[path];
+                        });
+                        if (response.data.components?.schemas) {
+                            Object.assign(docs.components.schemas, response.data.components.schemas);
+                        }
+                    }
+                }
+                catch (error) {
+                    console.error(`Failed to fetch docs from ${service}:`, error.message);
+                }
+            }
+            res.json(docs);
+        }
+        catch (error) {
+            res.status(500).json({ error: 'Failed to aggregate documentation' });
+        }
+    }
+    async getAllDocs(res) {
+        const html = `
+<!DOCTYPE html>
+<html>
+<head>
+    <title>Event Core - Unified API Documentation</title>
+    <link rel="stylesheet" type="text/css" href="https://unpkg.com/swagger-ui-dist@5.10.3/swagger-ui.css" />
+    <style>
+        html { box-sizing: border-box; overflow: -moz-scrollbars-vertical; overflow-y: scroll; }
+        *, *:before, *:after { box-sizing: inherit; }
+        body { margin:0; background: #fafafa; }
+    </style>
+</head>
+<body>
+    <div id="swagger-ui"></div>
+    <script src="https://unpkg.com/swagger-ui-dist@5.10.3/swagger-ui-bundle.js"></script>
+    <script src="https://unpkg.com/swagger-ui-dist@5.10.3/swagger-ui-standalone-preset.js"></script>
+    <script>
+        window.onload = function() {
+            const ui = SwaggerUIBundle({
+                url: '/docs/all-json',
+                dom_id: '#swagger-ui',
+                deepLinking: true,
+                presets: [
+                    SwaggerUIBundle.presets.apis,
+                    SwaggerUIStandalonePreset
+                ],
+                plugins: [
+                    SwaggerUIBundle.plugins.DownloadUrl
+                ],
+                layout: "StandaloneLayout",
+                requestInterceptor: (req) => {
+                    // Add default tenant ID if not present
+                    if (!req.headers['X-Tenant-ID']) {
+                        req.headers['X-Tenant-ID'] = '9923a60e-1049-412c-a67c-386157b63ed8';
+                    }
+                    return req;
+                }
+            });
+        };
+    </script>
+</body>
+</html>
+        `;
+        res.setHeader('Content-Type', 'text/html');
+        res.send(html);
+    }
+    async proxySwaggerUI(serviceName, req, res) {
+        const serviceInfo = this.serviceMap[serviceName];
+        if (!serviceInfo) {
+            return res.status(404).send('Service not found');
+        }
+        try {
+            const jsonResponse = await (0, rxjs_1.firstValueFrom)(this.httpService.get(`${serviceInfo.url}/docs-json`));
+            const swaggerJson = jsonResponse.data;
+            if (swaggerJson.servers) {
+                swaggerJson.servers = swaggerJson.servers.map((server) => ({
+                    ...server,
+                    url: `http://localhost:8080/${serviceName}`,
+                }));
+            }
+            else {
+                swaggerJson.servers = [{ url: `http://localhost:8080/${serviceName}` }];
+            }
+            const html = `
+<!DOCTYPE html>
+<html>
+<head>
+    <title>${serviceInfo.name} - API Documentation</title>
+    <link rel="stylesheet" type="text/css" href="https://unpkg.com/swagger-ui-dist@5.10.3/swagger-ui.css" />
+    <style>
+        html { box-sizing: border-box; overflow: -moz-scrollbars-vertical; overflow-y: scroll; }
+        *, *:before, *:after { box-sizing: inherit; }
+        body { margin:0; background: #fafafa; }
+        .swagger-ui .topbar { display: none; }
+    </style>
+</head>
+<body>
+    <div id="swagger-ui"></div>
+    <script src="https://unpkg.com/swagger-ui-dist@5.10.3/swagger-ui-bundle.js"></script>
+    <script src="https://unpkg.com/swagger-ui-dist@5.10.3/swagger-ui-standalone-preset.js"></script>
+    <script>
+        window.onload = function() {
+            const swaggerJson = ${JSON.stringify(swaggerJson)};
+            const ui = SwaggerUIBundle({
+                spec: swaggerJson,
+                dom_id: '#swagger-ui',
+                deepLinking: true,
+                presets: [
+                    SwaggerUIBundle.presets.apis,
+                    SwaggerUIStandalonePreset
+                ],
+                plugins: [
+                    SwaggerUIBundle.plugins.DownloadUrl
+                ],
+                layout: "StandaloneLayout",
+                requestInterceptor: (req) => {
+                    // Add default tenant ID if not present
+                    if (!req.headers['X-Tenant-ID']) {
+                        req.headers['X-Tenant-ID'] = '9923a60e-1049-412c-a67c-386157b63ed8';
+                    }
+                    // Ensure requests go through gateway
+                    if (req.url && !req.url.startsWith('http')) {
+                        req.url = 'http://localhost:8080/${serviceName}' + req.url;
+                    }
+                    return req;
+                }
+            });
+        };
+    </script>
+    <div style="position: fixed; bottom: 20px; right: 20px; z-index: 9999;">
+        <a href="/docs" style="background: #667eea; color: white; padding: 10px 20px; border-radius: 5px; text-decoration: none; font-weight: bold;">
+            ← Back to Docs Index
+        </a>
+    </div>
+</body>
+</html>
+            `;
+            res.setHeader('Content-Type', 'text/html');
+            res.send(html);
+        }
+        catch (error) {
+            res.status(503).send(`
+                <!DOCTYPE html>
+                <html>
+                <head>
+                    <title>Service Unavailable</title>
+                    <style>
+                        body { font-family: Arial, sans-serif; text-align: center; padding: 50px; }
+                        h1 { color: #d32f2f; }
+                        a { color: #667eea; text-decoration: none; font-weight: bold; }
+                    </style>
+                </head>
+                <body>
+                    <h1>⚠️ Service Unavailable</h1>
+                    <p>Unable to connect to <strong>${serviceInfo.name}</strong>.</p>
+                    <p>Please ensure the service is running on <code>${serviceInfo.url}</code></p>
+                    <p><a href="/docs">← Back to Documentation Index</a></p>
+                </body>
+                </html>
+            `);
+        }
+    }
+};
+exports.DocsController = DocsController;
+__decorate([
+    (0, common_1.Get)(),
+    __param(0, (0, common_1.Res)()),
+    __metadata("design:type", Function),
+    __metadata("design:paramtypes", [Object]),
+    __metadata("design:returntype", Promise)
+], DocsController.prototype, "getDocsIndex", null);
+__decorate([
+    (0, common_1.Get)('admin'),
+    __param(0, (0, common_1.Req)()),
+    __param(1, (0, common_1.Res)()),
+    __metadata("design:type", Function),
+    __metadata("design:paramtypes", [Object, Object]),
+    __metadata("design:returntype", Promise)
+], DocsController.prototype, "getAdminDocs", null);
+__decorate([
+    (0, common_1.Get)('auth'),
+    __param(0, (0, common_1.Req)()),
+    __param(1, (0, common_1.Res)()),
+    __metadata("design:type", Function),
+    __metadata("design:paramtypes", [Object, Object]),
+    __metadata("design:returntype", Promise)
+], DocsController.prototype, "getAuthDocs", null);
+__decorate([
+    (0, common_1.Get)('users'),
+    __param(0, (0, common_1.Req)()),
+    __param(1, (0, common_1.Res)()),
+    __metadata("design:type", Function),
+    __metadata("design:paramtypes", [Object, Object]),
+    __metadata("design:returntype", Promise)
+], DocsController.prototype, "getUserDocs", null);
+__decorate([
+    (0, common_1.Get)('all-json'),
+    __param(0, (0, common_1.Res)()),
+    __metadata("design:type", Function),
+    __metadata("design:paramtypes", [Object]),
+    __metadata("design:returntype", Promise)
+], DocsController.prototype, "getAllDocsJson", null);
+__decorate([
+    (0, common_1.Get)('all'),
+    __param(0, (0, common_1.Res)()),
+    __metadata("design:type", Function),
+    __metadata("design:paramtypes", [Object]),
+    __metadata("design:returntype", Promise)
+], DocsController.prototype, "getAllDocs", null);
+exports.DocsController = DocsController = __decorate([
+    (0, common_1.Controller)('docs'),
+    (0, guard_decorator_1.Public)(),
+    __metadata("design:paramtypes", [typeof (_a = typeof axios_1.HttpService !== "undefined" && axios_1.HttpService) === "function" ? _a : Object, typeof (_b = typeof config_1.ConfigService !== "undefined" && config_1.ConfigService) === "function" ? _b : Object])
+], DocsController);
+
+
+/***/ }),
+/* 11 */
+/***/ ((__unused_webpack_module, exports, __webpack_require__) => {
+
+
+Object.defineProperty(exports, "__esModule", ({ value: true }));
+exports.Public = exports.IS_PUBLIC_KEY = void 0;
+const common_1 = __webpack_require__(3);
+exports.IS_PUBLIC_KEY = 'isPublic';
+const Public = () => (0, common_1.SetMetadata)(exports.IS_PUBLIC_KEY, true);
+exports.Public = Public;
+
+
+/***/ }),
+/* 12 */
+/***/ (function(__unused_webpack_module, exports, __webpack_require__) {
+
+
+var __createBinding = (this && this.__createBinding) || (Object.create ? (function(o, m, k, k2) {
+    if (k2 === undefined) k2 = k;
+    var desc = Object.getOwnPropertyDescriptor(m, k);
+    if (!desc || ("get" in desc ? !m.__esModule : desc.writable || desc.configurable)) {
+      desc = { enumerable: true, get: function() { return m[k]; } };
+    }
+    Object.defineProperty(o, k2, desc);
+}) : (function(o, m, k, k2) {
+    if (k2 === undefined) k2 = k;
+    o[k2] = m[k];
+}));
+var __exportStar = (this && this.__exportStar) || function(m, exports) {
+    for (var p in m) if (p !== "default" && !Object.prototype.hasOwnProperty.call(exports, p)) __createBinding(exports, m, p);
+};
+Object.defineProperty(exports, "__esModule", ({ value: true }));
+__exportStar(__webpack_require__(13), exports);
+__exportStar(__webpack_require__(14), exports);
+__exportStar(__webpack_require__(11), exports);
+__exportStar(__webpack_require__(16), exports);
+__exportStar(__webpack_require__(17), exports);
+__exportStar(__webpack_require__(18), exports);
+__exportStar(__webpack_require__(20), exports);
+__exportStar(__webpack_require__(15), exports);
+
+
+/***/ }),
+/* 13 */
+/***/ (function(__unused_webpack_module, exports, __webpack_require__) {
+
+
+var __decorate = (this && this.__decorate) || function (decorators, target, key, desc) {
+    var c = arguments.length, r = c < 3 ? target : desc === null ? desc = Object.getOwnPropertyDescriptor(target, key) : desc, d;
+    if (typeof Reflect === "object" && typeof Reflect.decorate === "function") r = Reflect.decorate(decorators, target, key, desc);
+    else for (var i = decorators.length - 1; i >= 0; i--) if (d = decorators[i]) r = (c < 3 ? d(r) : c > 3 ? d(target, key, r) : d(target, key)) || r;
+    return c > 3 && r && Object.defineProperty(target, key, r), r;
+};
+Object.defineProperty(exports, "__esModule", ({ value: true }));
+exports.CommonsModule = void 0;
+const common_1 = __webpack_require__(3);
+const commons_service_1 = __webpack_require__(14);
+const email_service_1 = __webpack_require__(15);
+let CommonsModule = class CommonsModule {
+};
+exports.CommonsModule = CommonsModule;
+exports.CommonsModule = CommonsModule = __decorate([
+    (0, common_1.Module)({
+        providers: [commons_service_1.CommonsService, email_service_1.EmailService],
+        exports: [commons_service_1.CommonsService, email_service_1.EmailService],
+    })
+], CommonsModule);
+
+
+/***/ }),
+/* 14 */
+/***/ (function(__unused_webpack_module, exports, __webpack_require__) {
+
+
+var __decorate = (this && this.__decorate) || function (decorators, target, key, desc) {
+    var c = arguments.length, r = c < 3 ? target : desc === null ? desc = Object.getOwnPropertyDescriptor(target, key) : desc, d;
+    if (typeof Reflect === "object" && typeof Reflect.decorate === "function") r = Reflect.decorate(decorators, target, key, desc);
+    else for (var i = decorators.length - 1; i >= 0; i--) if (d = decorators[i]) r = (c < 3 ? d(r) : c > 3 ? d(target, key, r) : d(target, key)) || r;
+    return c > 3 && r && Object.defineProperty(target, key, r), r;
+};
+Object.defineProperty(exports, "__esModule", ({ value: true }));
+exports.CommonsService = void 0;
+const common_1 = __webpack_require__(3);
+let CommonsService = class CommonsService {
+};
+exports.CommonsService = CommonsService;
+exports.CommonsService = CommonsService = __decorate([
+    (0, common_1.Injectable)()
+], CommonsService);
+
+
+/***/ }),
+/* 15 */
+/***/ (function(__unused_webpack_module, exports, __webpack_require__) {
+
+
+var __decorate = (this && this.__decorate) || function (decorators, target, key, desc) {
+    var c = arguments.length, r = c < 3 ? target : desc === null ? desc = Object.getOwnPropertyDescriptor(target, key) : desc, d;
+    if (typeof Reflect === "object" && typeof Reflect.decorate === "function") r = Reflect.decorate(decorators, target, key, desc);
+    else for (var i = decorators.length - 1; i >= 0; i--) if (d = decorators[i]) r = (c < 3 ? d(r) : c > 3 ? d(target, key, r) : d(target, key)) || r;
+    return c > 3 && r && Object.defineProperty(target, key, r), r;
+};
+var __metadata = (this && this.__metadata) || function (k, v) {
+    if (typeof Reflect === "object" && typeof Reflect.metadata === "function") return Reflect.metadata(k, v);
+};
+var EmailService_1;
+var _a;
+Object.defineProperty(exports, "__esModule", ({ value: true }));
+exports.EmailService = void 0;
+const common_1 = __webpack_require__(3);
+const config_1 = __webpack_require__(5);
+let EmailService = EmailService_1 = class EmailService {
+    configService;
+    logger = new common_1.Logger(EmailService_1.name);
+    constructor(configService) {
+        this.configService = configService;
+    }
+    async sendTenantCreationEmail(adminEmail, adminName, tenantName, subDomain, loginUrl) {
+        try {
+            const emailContent = this.getTenantCreationEmailTemplate(adminName, tenantName, subDomain, loginUrl);
+            this.logger.log(`📧 Sending tenant creation email to: ${adminEmail}`);
+            this.logger.debug(`Email content: ${JSON.stringify(emailContent, null, 2)}`);
+            console.log('\n=== EMAIL NOTIFICATION ===');
+            console.log(`To: ${adminEmail}`);
+            console.log(`Subject: ${emailContent.subject}`);
+            console.log(`Body:\n${emailContent.text}`);
+            console.log('========================\n');
+        }
+        catch (error) {
+            this.logger.error(`Failed to send tenant creation email: ${error.message}`, error.stack);
+        }
+    }
+    async sendPasswordResetEmail(email, resetToken, resetUrl) {
+        try {
+            const emailContent = this.getPasswordResetEmailTemplate(resetToken, resetUrl);
+            this.logger.log(`📧 Sending password reset email to: ${email}`);
+            console.log('\n=== PASSWORD RESET EMAIL ===');
+            console.log(`To: ${email}`);
+            console.log(`Subject: ${emailContent.subject}`);
+            console.log(`Body:\n${emailContent.text}`);
+            console.log('============================\n');
+        }
+        catch (error) {
+            this.logger.error(`Failed to send password reset email: ${error.message}`, error.stack);
+        }
+    }
+    getTenantCreationEmailTemplate(adminName, tenantName, subDomain, loginUrl) {
+        const subject = `Welcome to ${tenantName} - Your Tenant Account is Ready!`;
+        const text = `
+Hello ${adminName},
+
+Your tenant account "${tenantName}" has been successfully created!
+
+Tenant Details:
+- Tenant Name: ${tenantName}
+- Subdomain: ${subDomain}
+- Login URL: ${loginUrl}
+
+IMPORTANT: On your first login, you will be required to change your password for security purposes.
+
+To get started:
+1. Visit ${loginUrl}
+2. Log in with your admin credentials
+3. Change your password when prompted
+4. Start managing your events!
+
+If you have any questions, please contact support.
+
+Best regards,
+Event Core Team
+        `.trim();
+        const html = `
+<!DOCTYPE html>
+<html>
+<head>
+    <style>
+        body { font-family: Arial, sans-serif; line-height: 1.6; color: #333; }
+        .container { max-width: 600px; margin: 0 auto; padding: 20px; }
+        .header { background-color: #4CAF50; color: white; padding: 20px; text-align: center; }
+        .content { padding: 20px; background-color: #f9f9f9; }
+        .button { display: inline-block; padding: 12px 24px; background-color: #4CAF50; color: white; text-decoration: none; border-radius: 5px; margin: 20px 0; }
+        .footer { text-align: center; padding: 20px; font-size: 12px; color: #666; }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <div class="header">
+            <h1>Welcome to ${tenantName}!</h1>
+        </div>
+        <div class="content">
+            <p>Hello ${adminName},</p>
+            <p>Your tenant account <strong>"${tenantName}"</strong> has been successfully created!</p>
+            
+            <h3>Tenant Details:</h3>
+            <ul>
+                <li><strong>Tenant Name:</strong> ${tenantName}</li>
+                <li><strong>Subdomain:</strong> ${subDomain}</li>
+                <li><strong>Login URL:</strong> <a href="${loginUrl}">${loginUrl}</a></li>
+            </ul>
+            
+            <p><strong>IMPORTANT:</strong> On your first login, you will be required to change your password for security purposes.</p>
+            
+            <a href="${loginUrl}" class="button">Get Started</a>
+            
+            <p>If you have any questions, please contact support.</p>
+        </div>
+        <div class="footer">
+            <p>Best regards,<br>Event Core Team</p>
+        </div>
+    </div>
+</body>
+</html>
+        `.trim();
+        return { subject, text, html };
+    }
+    getPasswordResetEmailTemplate(resetToken, resetUrl) {
+        const subject = 'Password Reset Request';
+        const text = `
+You have requested to reset your password.
+
+Reset Token: ${resetToken}
+Reset URL: ${resetUrl}
+
+Click the link above or use the token to reset your password.
+
+If you did not request this, please ignore this email.
+
+This token will expire in 1 hour.
+        `.trim();
+        const html = `
+<!DOCTYPE html>
+<html>
+<head>
+    <style>
+        body { font-family: Arial, sans-serif; line-height: 1.6; color: #333; }
+        .container { max-width: 600px; margin: 0 auto; padding: 20px; }
+        .button { display: inline-block; padding: 12px 24px; background-color: #4CAF50; color: white; text-decoration: none; border-radius: 5px; }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <p>You have requested to reset your password.</p>
+        <a href="${resetUrl}" class="button">Reset Password</a>
+        <p>Or use this token: <code>${resetToken}</code></p>
+        <p><small>This token will expire in 1 hour.</small></p>
+    </div>
+</body>
+</html>
+        `.trim();
+        return { subject, text, html };
+    }
+};
+exports.EmailService = EmailService;
+exports.EmailService = EmailService = EmailService_1 = __decorate([
+    (0, common_1.Injectable)(),
+    __metadata("design:paramtypes", [typeof (_a = typeof config_1.ConfigService !== "undefined" && config_1.ConfigService) === "function" ? _a : Object])
+], EmailService);
+
+
+/***/ }),
+/* 16 */
+/***/ ((__unused_webpack_module, exports, __webpack_require__) => {
+
+
+Object.defineProperty(exports, "__esModule", ({ value: true }));
+exports.RequireAnyPermission = exports.RequirePermission = exports.REQUIRE_PERMISSION_KEY = exports.PERMISSIONS_KEY = void 0;
+const common_1 = __webpack_require__(3);
+exports.PERMISSIONS_KEY = 'permissions';
+exports.REQUIRE_PERMISSION_KEY = 'requirePermission';
+const RequirePermission = (permissionName) => (0, common_1.SetMetadata)(exports.REQUIRE_PERMISSION_KEY, permissionName);
+exports.RequirePermission = RequirePermission;
+const RequireAnyPermission = (...permissionNames) => (0, common_1.SetMetadata)(exports.PERMISSIONS_KEY, permissionNames);
+exports.RequireAnyPermission = RequireAnyPermission;
+
+
+/***/ }),
+/* 17 */
+/***/ ((__unused_webpack_module, exports, __webpack_require__) => {
+
+
+Object.defineProperty(exports, "__esModule", ({ value: true }));
+exports.Tenant = void 0;
+const common_1 = __webpack_require__(3);
+exports.Tenant = (0, common_1.createParamDecorator)((data, ctx) => {
+    const request = ctx.switchToHttp().getRequest();
+    const tenantId = request.headers['x-tenant-id'];
+    if (!tenantId)
+        throw new common_1.BadRequestException('Missing X-Tenant-ID header');
+    return tenantId;
+});
+
+
+/***/ }),
+/* 18 */
+/***/ (function(__unused_webpack_module, exports, __webpack_require__) {
+
+
+var __decorate = (this && this.__decorate) || function (decorators, target, key, desc) {
+    var c = arguments.length, r = c < 3 ? target : desc === null ? desc = Object.getOwnPropertyDescriptor(target, key) : desc, d;
+    if (typeof Reflect === "object" && typeof Reflect.decorate === "function") r = Reflect.decorate(decorators, target, key, desc);
+    else for (var i = decorators.length - 1; i >= 0; i--) if (d = decorators[i]) r = (c < 3 ? d(r) : c > 3 ? d(target, key, r) : d(target, key)) || r;
+    return c > 3 && r && Object.defineProperty(target, key, r), r;
+};
+var __metadata = (this && this.__metadata) || function (k, v) {
+    if (typeof Reflect === "object" && typeof Reflect.metadata === "function") return Reflect.metadata(k, v);
+};
+var _a, _b, _c;
+Object.defineProperty(exports, "__esModule", ({ value: true }));
+exports.JwtAuthGuard = void 0;
+const common_1 = __webpack_require__(3);
+const core_1 = __webpack_require__(1);
+const jwt_1 = __webpack_require__(19);
+const config_1 = __webpack_require__(5);
+const guard_decorator_1 = __webpack_require__(11);
+let JwtAuthGuard = class JwtAuthGuard {
+    jwtService;
+    configService;
+    reflector;
+    constructor(jwtService, configService, reflector) {
+        this.jwtService = jwtService;
+        this.configService = configService;
+        this.reflector = reflector;
+    }
+    canActivate(context) {
+        const request = context.switchToHttp().getRequest();
+        let tenantId = request.headers['x-tenant-id'];
+        if (!tenantId) {
+            tenantId = this.configService.get('SUPER_ADMIN_TENANT_ID') ||
+                '9923a60e-1049-412c-a67c-386157b63ed8';
+        }
+        request.tenantId = tenantId;
+        const isPublic = this.reflector.getAllAndOverride(guard_decorator_1.IS_PUBLIC_KEY, [
+            context.getHandler(),
+            context.getClass(),
+        ]);
+        if (isPublic) {
+            return true;
+        }
+        const authHeader = request.headers['authorization'];
+        if (!authHeader)
+            throw new common_1.UnauthorizedException('Missing Authorization header');
+        const [, token] = authHeader.split(' ');
+        if (!token)
+            throw new common_1.UnauthorizedException('Invalid token format');
+        try {
+            request.user = this.jwtService.verify(token, {
+                secret: this.configService.get('JWT_SECRET'),
+            });
+            return true;
+        }
+        catch (err) {
+            throw new common_1.UnauthorizedException('Invalid or expired token');
+        }
+    }
+};
+exports.JwtAuthGuard = JwtAuthGuard;
+exports.JwtAuthGuard = JwtAuthGuard = __decorate([
+    (0, common_1.Injectable)(),
+    __metadata("design:paramtypes", [typeof (_a = typeof jwt_1.JwtService !== "undefined" && jwt_1.JwtService) === "function" ? _a : Object, typeof (_b = typeof config_1.ConfigService !== "undefined" && config_1.ConfigService) === "function" ? _b : Object, typeof (_c = typeof core_1.Reflector !== "undefined" && core_1.Reflector) === "function" ? _c : Object])
+], JwtAuthGuard);
+
+
+/***/ }),
+/* 19 */
+/***/ ((module) => {
+
+module.exports = require("@nestjs/jwt");
+
+/***/ }),
+/* 20 */
+/***/ (function(__unused_webpack_module, exports, __webpack_require__) {
+
+
+var __decorate = (this && this.__decorate) || function (decorators, target, key, desc) {
+    var c = arguments.length, r = c < 3 ? target : desc === null ? desc = Object.getOwnPropertyDescriptor(target, key) : desc, d;
+    if (typeof Reflect === "object" && typeof Reflect.decorate === "function") r = Reflect.decorate(decorators, target, key, desc);
+    else for (var i = decorators.length - 1; i >= 0; i--) if (d = decorators[i]) r = (c < 3 ? d(r) : c > 3 ? d(target, key, r) : d(target, key)) || r;
+    return c > 3 && r && Object.defineProperty(target, key, r), r;
+};
+var __metadata = (this && this.__metadata) || function (k, v) {
+    if (typeof Reflect === "object" && typeof Reflect.metadata === "function") return Reflect.metadata(k, v);
+};
+var _a;
+Object.defineProperty(exports, "__esModule", ({ value: true }));
+exports.TenantMiddleware = void 0;
+const common_1 = __webpack_require__(3);
+const config_1 = __webpack_require__(5);
+let TenantMiddleware = class TenantMiddleware {
+    configService;
+    superAdminTenantId;
+    constructor(configService) {
+        this.configService = configService;
+        this.superAdminTenantId = this.configService.get('SUPER_ADMIN_TENANT_ID') ||
+            this.configService.get('superAdminTenantId') ||
+            '9923a60e-1049-412c-a67c-386157b63ed8';
+    }
+    use(req, res, next) {
+        let tenantId = req.headers['x-tenant-id'];
+        if (!tenantId) {
+            tenantId = this.superAdminTenantId;
+        }
+        req.tenantId = tenantId;
+        next();
+    }
+};
+exports.TenantMiddleware = TenantMiddleware;
+exports.TenantMiddleware = TenantMiddleware = __decorate([
+    (0, common_1.Injectable)(),
+    __metadata("design:paramtypes", [typeof (_a = typeof config_1.ConfigService !== "undefined" && config_1.ConfigService) === "function" ? _a : Object])
+], TenantMiddleware);
+
+
+/***/ }),
+/* 21 */
 /***/ ((module) => {
 
 module.exports = require("body-parser");
 
 /***/ }),
-/* 11 */
+/* 22 */
 /***/ ((module) => {
 
 module.exports = require("multer");
+
+/***/ }),
+/* 23 */
+/***/ ((module) => {
+
+module.exports = require("@nestjs/swagger");
 
 /***/ })
 /******/ 	]);
