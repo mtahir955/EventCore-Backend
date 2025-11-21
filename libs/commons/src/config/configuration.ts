@@ -11,4 +11,5 @@ export default () => ({
     }, ports: {
         admin: process.env.ADMIN_PORT, auth: process.env.AUTH_PORT,
     },
+    superAdminTenantId: process.env.SUPER_ADMIN_TENANT_ID || '9923a60e-1049-412c-a67c-386157b63ed8',
 });

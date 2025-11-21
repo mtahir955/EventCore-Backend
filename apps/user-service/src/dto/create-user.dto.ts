@@ -1,17 +1,36 @@
-import {IsEmail, IsNotEmpty, IsString} from 'class-validator';
+import {IsEmail, IsNotEmpty, IsString, IsOptional, MinLength} from 'class-validator';
 
 export class CreateUserDto {
-    @IsString() @IsNotEmpty() firstN
+    @IsString() 
+    @IsNotEmpty() 
+    firstName: string;
 
-    @IsString() @IsNotEmpty() middleName: string;
+    @IsString() 
+    @IsOptional() 
+    middleName?: string;
 
-    @IsString() @IsNotEmpty() lastName: string;
+    @IsString() 
+    @IsNotEmpty() 
+    lastName: string;
 
-    @IsNotEmpty() userName: string;
+    @IsString()
+    @IsNotEmpty()
+    fullName: string;
 
-    @IsNotEmpty() mobileNumber: string;
+    @IsString()
+    @IsNotEmpty()
+    userName: string;
 
-    @IsEmail() @IsNotEmpty() email: string;
+    @IsString()
+    @IsNotEmpty()
+    mobileNumber: string;
 
-    @IsString() password?: string;
+    @IsEmail() 
+    @IsNotEmpty() 
+    email: string;
+
+    @IsString() 
+    @IsNotEmpty()
+    @MinLength(6)
+    password: string;
 }

@@ -7,10 +7,10 @@ export class Role {
     @PrimaryGeneratedColumn('uuid')
     id: string;
 
-    @Column({ unique: true })
+    @Column({ name: 'name', unique: true })
     name: string; // Admin, Manager, Customer, etc.
 
-    @Column({ nullable: true })
+    @Column({ name: 'description', type: 'text', nullable: true })
     description: string;
 
     @ManyToMany(() => Permission, permission => permission.roles)

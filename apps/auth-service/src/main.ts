@@ -22,11 +22,14 @@ async function bootstrap() {
     const configService = app.get(ConfigService);
     const port = configService.get<number>('AUTH_SERVICE_PORT') || 8081;
 
-    const DEFAULT_TENANT_ID = configService.get<number>('DEFAULT_TENANT_ID');
+    // Super Admin Tenant ID - default if not provided
+    const SUPER_ADMIN_TENANT_ID = configService.get<string>('SUPER_ADMIN_TENANT_ID') || 
+                                   configService.get<string>('superAdminTenantId') ||
+                                   '9923a60e-1049-412c-a67c-386157b63ed8';
 
     const swaggerConfig = new DocumentBuilder()
         .setTitle('Event Core - Auth Service API')
-        .setDescription('Handles user login, registration, and authentication')
+        .setDescription(`Handles user login, registration, and authentication. Default Tenant ID: ${SUPER_ADMIN_TENANT_ID}`)
         .setVersion('1.0')
         .addBearerAuth()
         .addServer(`http://localhost:${port}`)
@@ -35,7 +38,7 @@ async function bootstrap() {
                 type: 'apiKey',
                 name: 'X-Tenant-ID',
                 in: 'header',
-                description: 'Tenant ID for multi-tenancy',
+                description: `Tenant ID for multi-tenancy. If not provided, defaults to Super Admin Tenant ID: ${SUPER_ADMIN_TENANT_ID}`,
             },
             'X-Tenant-ID',
         )
@@ -46,14 +49,16 @@ async function bootstrap() {
     SwaggerModule.setup('docs', app, document, {
         swaggerOptions: {
             persistAuthorization: true,
+            defaultModelsExpandDepth: -1,
             requestInterceptor: (req) => {
                 // Always set default tenant ID if not provided
                 if (!req.headers['x-tenant-id']) {
-                    req.headers['x-tenant-id'] = DEFAULT_TENANT_ID;
+                    req.headers['x-tenant-id'] = SUPER_ADMIN_TENANT_ID;
                 }
                 return req;
             },
         },
+        customSiteTitle: 'Event Core - Auth Service API',
     });
 
     // JSON for API Gateway

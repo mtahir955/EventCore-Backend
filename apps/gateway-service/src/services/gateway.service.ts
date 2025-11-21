@@ -9,13 +9,20 @@ export class GatewayService {
     private readonly logger = new Logger(GatewayService.name);
     // Map service names to their URLs
     private serviceMap = {
-        auth: 'http://localhost:8081', admin: 'http://localhost:8082', users: 'http://localhost:8083',
+        auth: 'http://localhost:8081', 
+        admin: 'http://localhost:8082', 
+        users: 'http://localhost:8083',
     };
 
     constructor(private readonly httpService: HttpService) {
     }
 
     async forwardRequest(req: Request) {
+        // Skip docs routes - they're handled by DocsController
+        if (req.path.startsWith('/docs')) {
+            throw new Error('Docs routes should be handled by DocsController');
+        }
+
         const [_, serviceName, ...pathParts] = req.path.split('/');
         const baseUrl = this.serviceMap[serviceName];
 

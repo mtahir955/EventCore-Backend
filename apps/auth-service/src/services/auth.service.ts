@@ -15,65 +15,364 @@ export class AuthService {
 
     async validateUser(tenantId: string, loginDto: LoginDto) {
         const {email, password} = loginDto;
+        
+        if (!email || !password) {
+            throw new HttpException(
+                'Email and password are required',
+                HttpStatus.BAD_REQUEST,
+            );
+        }
+
         try {
             // 🔹 Call user-service
-            const response = await firstValueFrom(this.httpService.get(`http://localhost:8083/users/email/${email}`, {
-                headers: {
-                    'X-Tenant-ID': tenantId, // ✅ send tenant in header
-                },
-            }),);
+            const response = await firstValueFrom(
+                this.httpService.get(`http://localhost:8083/users/email/${encodeURIComponent(email)}`, {
+                    headers: {
+                        'X-Tenant-ID': tenantId, // ✅ send tenant in header
+                    },
+                }),
+            );
 
             const user = response.data;
             if (!user) {
-                console.log("User not found")
-                throw new HttpException('User not found', HttpStatus.NOT_FOUND);
+                throw new HttpException(
+                    'Invalid email or password',
+                    HttpStatus.UNAUTHORIZED,
+                );
             }
 
             // 🔹 Use bcrypt to verify password
             const isPasswordValid = await bcrypt.compare(password, user.password);
             if (!isPasswordValid) {
-                console.log("Invaid password")
-                throw new HttpException('Invalid credentials', HttpStatus.UNAUTHORIZED);
+                throw new HttpException(
+                    'Invalid email or password',
+                    HttpStatus.UNAUTHORIZED,
+                );
             }
 
             return user;
-        }catch (error) {
+        } catch (error) {
             if (error instanceof HttpException) {
                 // Keep original error (401, 404, etc.)
                 throw error;
             }
 
-            console.error("Unexpected error:", error);
+            // Handle HTTP errors from user service
+            if (error.response) {
+                const status = error.response.status;
+                const message = error.response.data?.message || error.response.data || 'User service error';
+                
+                if (status === HttpStatus.NOT_FOUND) {
+                    throw new HttpException(
+                        'Invalid email or password',
+                        HttpStatus.UNAUTHORIZED,
+                    );
+                }
+                
+                throw new HttpException(
+                    message,
+                    status,
+                );
+            }
+
+            // Handle connection errors
+            if (error.code === 'ECONNREFUSED' || error.code === 'ETIMEDOUT') {
+                throw new HttpException(
+                    'User service is currently unavailable. Please try again later.',
+                    HttpStatus.SERVICE_UNAVAILABLE,
+                );
+            }
+
+            // Handle tenant suspension errors
+            if (error.message && error.message.includes('suspended')) {
+                throw new HttpException(
+                    error.message,
+                    HttpStatus.FORBIDDEN,
+                );
+            }
 
             throw new HttpException(
-                'User service error',
+                `Authentication failed: ${error.message || 'Unknown error'}`,
                 HttpStatus.INTERNAL_SERVER_ERROR,
             );
         }
-
     }
 
     async login(user: any, tenantId: string) {
-        // get tenant-specific connection
-        const dataSource = await this.tenantConnectionFactory(tenantId, 'auth');
-        const authTokenRepo = dataSource.getRepository(AuthToken);
+        try {
+            // Get tenant-specific connection
+            const dataSource = await this.tenantConnectionFactory(tenantId, 'auth');
+            const authTokenRepo = dataSource.getRepository(AuthToken);
 
-        const payload = {userId: user.id, tenantId};
-        const accessToken = this.jwtService.sign(payload, {expiresIn: '1h'});
+            // Fetch user roles and permissions from user database
+            const userRolesAndPermissions = await this.getUserRolesAndPermissions(tenantId, user.id);
 
-        const tokenRecord = authTokenRepo.create({
-            userId: user.id,
-            token: accessToken,
-            isActive: true,
-            isExpired: false,
-            isRevoked: false,
-            expiresAt: new Date(Date.now() + 60 * 60 * 1000),
-        });
+            // Create JWT payload following OAuth2/OIDC standards
+            const expiresIn = this.configService.get<string>('JWT_EXPIRES_IN') || '1h';
+            const now = Math.floor(Date.now() / 1000);
+            const expiresInSeconds = this.parseExpiresIn(expiresIn);
+            
+            const payload = {
+                // Standard OAuth2 claims
+                sub: user.id, // Subject (user identifier)
+                iss: 'event-core', // Issuer
+                aud: tenantId, // Audience (tenant ID)
+                exp: now + expiresInSeconds, // Expiration time
+                iat: now, // Issued at
+                // Custom claims
+                userId: user.id,
+                tenantId: tenantId,
+                email: user.email,
+                // Include roles and permissions in token (for authorization)
+                roles: userRolesAndPermissions.roles.map((r: any) => r.name),
+                permissions: userRolesAndPermissions.permissions,
+                scope: userRolesAndPermissions.permissions.join(' '), // OAuth2 scope format
+            };
 
-        await authTokenRepo.save(tokenRecord);
+            const accessToken = this.jwtService.sign(payload, {expiresIn});
 
-        user.password = undefined; // remove password before returning
-        return {access_token: accessToken, user};
+            // Calculate expiration time
+            const expiresAt = new Date();
+            expiresAt.setSeconds(expiresAt.getSeconds() + expiresInSeconds);
+
+            // Store token in database
+            const tokenRecord = authTokenRepo.create({
+                userId: user.id,
+                token: accessToken,
+                isActive: true,
+                isExpired: false,
+                isRevoked: false,
+                expiresAt,
+            });
+
+            await authTokenRepo.save(tokenRecord);
+
+            // Remove sensitive data before returning
+            const {password, ...safeUser} = user;
+            
+            // Return response following OAuth2 token response format + user info
+            return {
+                // OAuth2 standard token response
+                access_token: accessToken,
+                token_type: 'Bearer',
+                expires_in: expiresInSeconds,
+                scope: userRolesAndPermissions.permissions.join(' '),
+                // User information
+                user: {
+                    id: safeUser.id,
+                    email: safeUser.email,
+                    userName: safeUser.userName,
+                    fullName: safeUser.fullName,
+                    firstName: safeUser.firstName,
+                    middleName: safeUser.middleName,
+                    lastName: safeUser.lastName,
+                    mobileNumber: safeUser.mobileNumber,
+                    isActive: safeUser.isActive,
+                    isFirstLogin: safeUser.isFirstLogin || false, // Flag for password change requirement
+                },
+                // Roles and permissions (following best practices)
+                roles: userRolesAndPermissions.roles.map((r: any) => ({
+                    id: r.id,
+                    name: r.name,
+                    description: r.description,
+                })),
+                permissions: userRolesAndPermissions.permissions.map((p: string) => ({
+                    name: p,
+                })),
+            };
+        } catch (error) {
+            throw new HttpException(
+                `Failed to generate authentication token: ${error.message}`,
+                HttpStatus.INTERNAL_SERVER_ERROR,
+            );
+        }
     }
 
+    /**
+     * Get user roles and permissions from tenant database
+     * Following best practices: fetch from database, not from token
+     */
+    private async getUserRolesAndPermissions(tenantId: string, userId: string) {
+        try {
+            const userConn = await this.tenantConnectionFactory(tenantId, 'user');
+            
+            // Get user roles with permissions
+            const roles = await userConn.query(`
+                SELECT DISTINCT r.id, r.name, r.description
+                FROM "user"."user_roles" ur
+                JOIN "user"."roles" r ON r.id = ur.role_id
+                WHERE ur.user_id = $1
+                ORDER BY r.name
+            `, [userId]);
+
+            // Get all permissions (from roles + direct)
+            const allPermissions = await userConn.query(`
+                -- Permissions from roles
+                SELECT DISTINCT p.name
+                FROM "user"."user_roles" ur
+                JOIN "user"."role_permissions" rp ON rp.role_id = ur.role_id
+                JOIN "user"."permissions" p ON p.id = rp.permission_id
+                WHERE ur.user_id = $1
+                
+                UNION
+                
+                -- Direct user permissions
+                SELECT DISTINCT p.name
+                FROM "user"."user_permissions" up
+                JOIN "user"."permissions" p ON p.id = up.permission_id
+                WHERE up.user_id = $1
+                
+                ORDER BY name
+            `, [userId]);
+
+            return {
+                roles: roles || [],
+                permissions: allPermissions.map((row: any) => row.name) || [],
+            };
+        } catch (error) {
+            // Return empty arrays on error (shouldn't happen, but fail gracefully)
+            return {
+                roles: [],
+                permissions: [],
+            };
+        }
+    }
+
+    /**
+     * Parse expires_in string to seconds
+     * Supports: '1h', '30m', '3600s', '7d'
+     */
+    private parseExpiresIn(expiresIn: string): number {
+        const match = expiresIn.match(/^(\d+)([smhd])$/);
+        if (!match) {
+            return 3600; // Default to 1 hour
+        }
+
+        const value = parseInt(match[1]);
+        const unit = match[2];
+
+        switch (unit) {
+            case 's':
+                return value;
+            case 'm':
+                return value * 60;
+            case 'h':
+                return value * 3600;
+            case 'd':
+                return value * 86400;
+            default:
+                return 3600;
+        }
+    }
+
+    /**
+     * Change password for first-time login or regular password change
+     */
+    async changePassword(tenantId: string, userId: string, currentPassword: string, newPassword: string): Promise<void> {
+        try {
+            // Get user from user database
+            const userConn = await this.tenantConnectionFactory(tenantId, 'user');
+            const user = await userConn.query(
+                `SELECT id, password, is_first_login FROM "user"."users" WHERE id = $1`,
+                [userId]
+            );
+
+            if (!user || user.length === 0) {
+                throw new HttpException('User not found', HttpStatus.NOT_FOUND);
+            }
+
+            const userData = user[0];
+
+            // Verify current password (skip if first login)
+            if (!userData.is_first_login) {
+                const isPasswordValid = await bcrypt.compare(currentPassword, userData.password);
+                if (!isPasswordValid) {
+                    throw new HttpException('Current password is incorrect', HttpStatus.UNAUTHORIZED);
+                }
+            }
+
+            // Hash new password
+            const hashedPassword = await bcrypt.hash(newPassword, 10);
+
+            // Update password and reset first login flag
+            await userConn.query(
+                `UPDATE "user"."users" 
+                 SET password = $1, 
+                     is_first_login = false, 
+                     password_changed_at = CURRENT_TIMESTAMP 
+                 WHERE id = $2`,
+                [hashedPassword, userId]
+            );
+        } catch (error) {
+            if (error instanceof HttpException) {
+                throw error;
+            }
+            throw new HttpException(
+                `Failed to change password: ${error.message}`,
+                HttpStatus.INTERNAL_SERVER_ERROR,
+            );
+        }
+    }
+
+    /**
+     * Signup new BUYER user with email/password
+     */
+    async signup(tenantId: string, signupDto: any): Promise<any> {
+        try {
+            // Call user service to create BUYER user
+            const response = await firstValueFrom(
+                this.httpService.post(`http://localhost:8083/users/signup`, signupDto, {
+                    headers: {
+                        'X-Tenant-ID': tenantId,
+                    },
+                }),
+            );
+
+            const user = response.data;
+            
+            // Auto-login after signup
+            return await this.login(user, tenantId);
+        } catch (error) {
+            if (error.response) {
+                const status = error.response.status;
+                const message = error.response.data?.message || error.response.data || 'Signup failed';
+                throw new HttpException(message, status);
+            }
+            throw new HttpException(
+                `Signup failed: ${error.message || 'Unknown error'}`,
+                HttpStatus.INTERNAL_SERVER_ERROR,
+            );
+        }
+    }
+
+    /**
+     * OAuth signup (Google/Apple) for BUYER role
+     */
+    async oauthSignup(tenantId: string, oauthDto: any): Promise<any> {
+        try {
+            // Call user service to create BUYER user with OAuth
+            const response = await firstValueFrom(
+                this.httpService.post(`http://localhost:8083/users/oauth-signup`, oauthDto, {
+                    headers: {
+                        'X-Tenant-ID': tenantId,
+                    },
+                }),
+            );
+
+            const user = response.data;
+            
+            // Auto-login after OAuth signup
+            return await this.login(user, tenantId);
+        } catch (error) {
+            if (error.response) {
+                const status = error.response.status;
+                const message = error.response.data?.message || error.response.data || 'OAuth signup failed';
+                throw new HttpException(message, status);
+            }
+            throw new HttpException(
+                `OAuth signup failed: ${error.message || 'Unknown error'}`,
+                HttpStatus.INTERNAL_SERVER_ERROR,
+            );
+        }
+    }
 }

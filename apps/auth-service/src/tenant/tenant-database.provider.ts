@@ -15,7 +15,11 @@ export const createTenantConnection = (configService: ConfigService) => {
         }
 
         const tenantInfo = await getTenantInfoFromMasterDB(tenantId, configService);
-        if (!tenantInfo) throw new Error(`Tenant ${tenantId} not found`);
+        if (!tenantInfo) {
+            throw new Error(`Tenant with ID ${tenantId} not found in master database`);
+        }
+        
+        // Status check is done in getTenantInfoFromMasterDB
 
         const options: DataSourceOptions = {
             type: 'postgres',
@@ -29,10 +33,22 @@ export const createTenantConnection = (configService: ConfigService) => {
             synchronize: true, // disable in production
         };
 
-        const dataSource = new DataSource(options);
-        await dataSource.initialize();
-        tenantConnections.set(cacheKey, dataSource);
-        return dataSource;
+        try {
+            const dataSource = new DataSource(options);
+            await dataSource.initialize();
+            
+            // Ensure schema exists
+            if (schema && schema !== 'public') {
+                await dataSource.query(`CREATE SCHEMA IF NOT EXISTS "${schema}"`);
+            }
+            
+            tenantConnections.set(cacheKey, dataSource);
+            return dataSource;
+        } catch (error) {
+            throw new Error(
+                `Failed to connect to tenant database ${tenantInfo.db_name}: ${error.message}`
+            );
+        }
     };
 };
 
@@ -41,6 +57,7 @@ interface TenantInfo {
     db_username: string;
     db_password: string;
     schemas: Record<'user' | 'auth' | 'admin', string>;
+    status: string;
 }
 
 async function getMasterConnection(configService: ConfigService): Promise<DataSource> {
@@ -65,17 +82,24 @@ async function getMasterConnection(configService: ConfigService): Promise<DataSo
 async function getTenantInfoFromMasterDB(tenantId: string, configService: ConfigService,): Promise<TenantInfo | null> {
     const masterConn = await getMasterConnection(configService);
 
-    const result = await masterConn.query(`SELECT db_name, db_username, db_password, schemas
+    const result = await masterConn.query(`SELECT db_name, db_username, db_password, schemas, status
                                            FROM admin.tenants
                                            WHERE id = $1`, [tenantId],);
 
     if (result.length === 0) return null;
 
     const tenant = result[0];
+    
+    // Check if tenant is active
+    if (tenant.status !== 'ACTIVE') {
+        throw new Error(`Tenant is suspended (status: ${tenant.status}). Please contact administrator.`);
+    }
+    
     return {
         db_name: tenant.db_name,
         db_username: tenant.db_username,
         db_password: tenant.db_password,
         schemas: tenant.schemas,
+        status: tenant.status,
     };
 }

@@ -42,9 +42,9 @@ Object.defineProperty(exports, "__esModule", ({ value: true }));
 const common_1 = __webpack_require__(1);
 const core_1 = __webpack_require__(2);
 const auth_service_module_1 = __webpack_require__(3);
-const swagger_1 = __webpack_require__(20);
+const swagger_1 = __webpack_require__(21);
 const config_1 = __webpack_require__(4);
-const bodyParser = __importStar(__webpack_require__(21));
+const bodyParser = __importStar(__webpack_require__(24));
 async function bootstrap() {
     const app = await core_1.NestFactory.create(auth_service_module_1.AuthServiceModule);
     app.useGlobalPipes(new common_1.ValidationPipe({ whitelist: true }));
@@ -52,10 +52,12 @@ async function bootstrap() {
     app.use(bodyParser.urlencoded({ extended: true }));
     const configService = app.get(config_1.ConfigService);
     const port = configService.get('AUTH_SERVICE_PORT') || 8081;
-    const DEFAULT_TENANT_ID = configService.get('DEFAULT_TENANT_ID');
+    const SUPER_ADMIN_TENANT_ID = configService.get('SUPER_ADMIN_TENANT_ID') ||
+        configService.get('superAdminTenantId') ||
+        '9923a60e-1049-412c-a67c-386157b63ed8';
     const swaggerConfig = new swagger_1.DocumentBuilder()
         .setTitle('Event Core - Auth Service API')
-        .setDescription('Handles user login, registration, and authentication')
+        .setDescription(`Handles user login, registration, and authentication. Default Tenant ID: ${SUPER_ADMIN_TENANT_ID}`)
         .setVersion('1.0')
         .addBearerAuth()
         .addServer(`http://localhost:${port}`)
@@ -63,20 +65,22 @@ async function bootstrap() {
         type: 'apiKey',
         name: 'X-Tenant-ID',
         in: 'header',
-        description: 'Tenant ID for multi-tenancy',
+        description: `Tenant ID for multi-tenancy. If not provided, defaults to Super Admin Tenant ID: ${SUPER_ADMIN_TENANT_ID}`,
     }, 'X-Tenant-ID')
         .build();
     const document = swagger_1.SwaggerModule.createDocument(app, swaggerConfig);
     swagger_1.SwaggerModule.setup('docs', app, document, {
         swaggerOptions: {
             persistAuthorization: true,
+            defaultModelsExpandDepth: -1,
             requestInterceptor: (req) => {
                 if (!req.headers['x-tenant-id']) {
-                    req.headers['x-tenant-id'] = DEFAULT_TENANT_ID;
+                    req.headers['x-tenant-id'] = SUPER_ADMIN_TENANT_ID;
                 }
                 return req;
             },
         },
+        customSiteTitle: 'Event Core - Auth Service API',
     });
     app.getHttpAdapter().get('/docs-json', (req, res) => {
         res.json(document);
@@ -125,8 +129,8 @@ const axios_1 = __webpack_require__(7);
 const tenant_database_provider_1 = __webpack_require__(8);
 const auth_controller_1 = __webpack_require__(11);
 const auth_service_1 = __webpack_require__(12);
-const tenant_middleware_1 = __webpack_require__(18);
-const jwt_auth_guard_1 = __webpack_require__(19);
+const tenant_middleware_1 = __webpack_require__(22);
+const jwt_auth_guard_1 = __webpack_require__(23);
 const core_1 = __webpack_require__(2);
 let AuthServiceModule = class AuthServiceModule {
     configure(consumer) {
@@ -181,6 +185,7 @@ exports["default"] = () => ({
     }, ports: {
         admin: process.env.ADMIN_PORT, auth: process.env.AUTH_PORT,
     },
+    superAdminTenantId: process.env.SUPER_ADMIN_TENANT_ID || '9923a60e-1049-412c-a67c-386157b63ed8',
 });
 
 
@@ -217,8 +222,9 @@ const createTenantConnection = (configService) => {
             return existing;
         }
         const tenantInfo = await getTenantInfoFromMasterDB(tenantId, configService);
-        if (!tenantInfo)
-            throw new Error(`Tenant ${tenantId} not found`);
+        if (!tenantInfo) {
+            throw new Error(`Tenant with ID ${tenantId} not found in master database`);
+        }
         const options = {
             type: 'postgres',
             host: configService.get('DB_HOST', { infer: true }),
@@ -230,10 +236,18 @@ const createTenantConnection = (configService) => {
             entities: [auth_token_1.AuthToken],
             synchronize: true,
         };
-        const dataSource = new typeorm_1.DataSource(options);
-        await dataSource.initialize();
-        tenantConnections.set(cacheKey, dataSource);
-        return dataSource;
+        try {
+            const dataSource = new typeorm_1.DataSource(options);
+            await dataSource.initialize();
+            if (schema && schema !== 'public') {
+                await dataSource.query(`CREATE SCHEMA IF NOT EXISTS "${schema}"`);
+            }
+            tenantConnections.set(cacheKey, dataSource);
+            return dataSource;
+        }
+        catch (error) {
+            throw new Error(`Failed to connect to tenant database ${tenantInfo.db_name}: ${error.message}`);
+        }
     };
 };
 exports.createTenantConnection = createTenantConnection;
@@ -256,17 +270,21 @@ async function getMasterConnection(configService) {
 }
 async function getTenantInfoFromMasterDB(tenantId, configService) {
     const masterConn = await getMasterConnection(configService);
-    const result = await masterConn.query(`SELECT db_name, db_username, db_password, schemas
+    const result = await masterConn.query(`SELECT db_name, db_username, db_password, schemas, status
                                            FROM admin.tenants
                                            WHERE id = $1`, [tenantId]);
     if (result.length === 0)
         return null;
     const tenant = result[0];
+    if (tenant.status !== 'ACTIVE') {
+        throw new Error(`Tenant is suspended (status: ${tenant.status}). Please contact administrator.`);
+    }
     return {
         db_name: tenant.db_name,
         db_username: tenant.db_username,
         db_password: tenant.db_password,
         schemas: tenant.schemas,
+        status: tenant.status,
     };
 }
 
@@ -349,7 +367,7 @@ __decorate([
     __metadata("design:type", typeof (_d = typeof Date !== "undefined" && Date) === "function" ? _d : Object)
 ], AuthToken.prototype, "updatedAt", void 0);
 exports.AuthToken = AuthToken = __decorate([
-    (0, typeorm_1.Entity)('auth_tokens')
+    (0, typeorm_1.Entity)({ name: 'auth_tokens', schema: 'auth' })
 ], AuthToken);
 
 
@@ -370,13 +388,17 @@ var __metadata = (this && this.__metadata) || function (k, v) {
 var __param = (this && this.__param) || function (paramIndex, decorator) {
     return function (target, key) { decorator(target, key, paramIndex); }
 };
-var _a, _b;
+var _a, _b, _c, _d, _e;
 Object.defineProperty(exports, "__esModule", ({ value: true }));
 exports.AuthController = void 0;
 const auth_service_1 = __webpack_require__(12);
 const login_dto_1 = __webpack_require__(15);
+const change_password_dto_1 = __webpack_require__(17);
+const signup_dto_1 = __webpack_require__(18);
+const oauth_signup_dto_1 = __webpack_require__(19);
 const common_1 = __webpack_require__(1);
-const guard_decorator_1 = __webpack_require__(17);
+const guard_decorator_1 = __webpack_require__(20);
+const swagger_1 = __webpack_require__(21);
 let AuthController = class AuthController {
     authService;
     constructor(authService) {
@@ -395,18 +417,166 @@ let AuthController = class AuthController {
             throw new common_1.HttpException('Login failed', common_1.HttpStatus.INTERNAL_SERVER_ERROR);
         }
     }
+    async signup(req, signupDto) {
+        const tenantId = req.tenantId;
+        try {
+            return await this.authService.signup(tenantId, signupDto);
+        }
+        catch (error) {
+            if (error instanceof common_1.HttpException) {
+                throw error;
+            }
+            throw new common_1.HttpException('Signup failed', common_1.HttpStatus.INTERNAL_SERVER_ERROR);
+        }
+    }
+    async oauthSignup(req, oauthDto) {
+        const tenantId = req.tenantId;
+        try {
+            return await this.authService.oauthSignup(tenantId, oauthDto);
+        }
+        catch (error) {
+            if (error instanceof common_1.HttpException) {
+                throw error;
+            }
+            throw new common_1.HttpException('OAuth signup failed', common_1.HttpStatus.INTERNAL_SERVER_ERROR);
+        }
+    }
+    async changePassword(req, changePasswordDto) {
+        const tenantId = req.tenantId;
+        const userId = req.user?.userId || req.user?.sub;
+        if (!userId) {
+            throw new common_1.HttpException('User not authenticated', common_1.HttpStatus.UNAUTHORIZED);
+        }
+        try {
+            await this.authService.changePassword(tenantId, userId, changePasswordDto.currentPassword, changePasswordDto.newPassword);
+            return { message: 'Password changed successfully' };
+        }
+        catch (error) {
+            if (error instanceof common_1.HttpException) {
+                throw error;
+            }
+            throw new common_1.HttpException('Password change failed', common_1.HttpStatus.INTERNAL_SERVER_ERROR);
+        }
+    }
 };
 exports.AuthController = AuthController;
 __decorate([
     (0, guard_decorator_1.Public)(),
     (0, common_1.Post)('login'),
+    (0, swagger_1.ApiOperation)({
+        summary: 'User login',
+        description: 'Authenticate a user and receive an access token with roles and permissions. Follows OAuth2/OIDC standards.'
+    }),
+    (0, swagger_1.ApiBody)({ type: login_dto_1.LoginDto }),
+    (0, swagger_1.ApiResponse)({
+        status: 200,
+        description: 'Login successful. Returns OAuth2-compliant token response with user info, roles, and permissions.',
+        schema: {
+            type: 'object',
+            properties: {
+                access_token: { type: 'string', description: 'JWT access token (OAuth2 standard)' },
+                token_type: { type: 'string', example: 'Bearer', description: 'Token type (OAuth2 standard)' },
+                expires_in: { type: 'number', description: 'Token expiration time in seconds (OAuth2 standard)' },
+                scope: { type: 'string', description: 'OAuth2 scope - space-separated list of permissions' },
+                user: {
+                    type: 'object',
+                    properties: {
+                        id: { type: 'string', format: 'uuid' },
+                        email: { type: 'string' },
+                        userName: { type: 'string' },
+                        fullName: { type: 'string' },
+                        firstName: { type: 'string' },
+                        middleName: { type: 'string', nullable: true },
+                        lastName: { type: 'string' },
+                        mobileNumber: { type: 'string' },
+                        isActive: { type: 'boolean' },
+                    }
+                },
+                roles: {
+                    type: 'array',
+                    items: {
+                        type: 'object',
+                        properties: {
+                            id: { type: 'string', format: 'uuid' },
+                            name: { type: 'string' },
+                            description: { type: 'string', nullable: true },
+                        }
+                    },
+                    description: 'User roles with descriptions'
+                },
+                permissions: {
+                    type: 'array',
+                    items: {
+                        type: 'object',
+                        properties: {
+                            name: { type: 'string' },
+                        }
+                    },
+                    description: 'User permissions (from roles and direct assignments)'
+                },
+            }
+        }
+    }),
+    (0, swagger_1.ApiResponse)({ status: 400, description: 'Bad request - missing email or password' }),
+    (0, swagger_1.ApiResponse)({ status: 401, description: 'Unauthorized - invalid email or password' }),
+    (0, swagger_1.ApiResponse)({ status: 403, description: 'Forbidden - tenant is suspended or user account is inactive' }),
+    (0, swagger_1.ApiResponse)({ status: 410, description: 'Gone - user account has been deleted' }),
+    (0, swagger_1.ApiResponse)({ status: 503, description: 'Service unavailable - user service is down' }),
     __param(0, (0, common_1.Req)()),
     __param(1, (0, common_1.Body)()),
     __metadata("design:type", Function),
     __metadata("design:paramtypes", [Object, typeof (_b = typeof login_dto_1.LoginDto !== "undefined" && login_dto_1.LoginDto) === "function" ? _b : Object]),
     __metadata("design:returntype", Promise)
 ], AuthController.prototype, "login", null);
+__decorate([
+    (0, guard_decorator_1.Public)(),
+    (0, common_1.Post)('signup'),
+    (0, swagger_1.ApiOperation)({ summary: 'Signup new BUYER user with email/password' }),
+    (0, swagger_1.ApiBody)({ type: signup_dto_1.SignupDto }),
+    (0, swagger_1.ApiResponse)({ status: 201, description: 'User signed up and logged in successfully' }),
+    (0, swagger_1.ApiResponse)({ status: 400, description: 'Bad request - validation error' }),
+    (0, swagger_1.ApiResponse)({ status: 409, description: 'User already exists' }),
+    __param(0, (0, common_1.Req)()),
+    __param(1, (0, common_1.Body)()),
+    __metadata("design:type", Function),
+    __metadata("design:paramtypes", [Object, typeof (_c = typeof signup_dto_1.SignupDto !== "undefined" && signup_dto_1.SignupDto) === "function" ? _c : Object]),
+    __metadata("design:returntype", Promise)
+], AuthController.prototype, "signup", null);
+__decorate([
+    (0, guard_decorator_1.Public)(),
+    (0, common_1.Post)('oauth-signup'),
+    (0, swagger_1.ApiOperation)({ summary: 'Signup new BUYER user with OAuth (Google/Apple)' }),
+    (0, swagger_1.ApiBody)({ type: oauth_signup_dto_1.OAuthSignupDto }),
+    (0, swagger_1.ApiResponse)({ status: 201, description: 'User signed up via OAuth and logged in successfully' }),
+    (0, swagger_1.ApiResponse)({ status: 400, description: 'Bad request - validation error' }),
+    (0, swagger_1.ApiResponse)({ status: 409, description: 'User already exists' }),
+    __param(0, (0, common_1.Req)()),
+    __param(1, (0, common_1.Body)()),
+    __metadata("design:type", Function),
+    __metadata("design:paramtypes", [Object, typeof (_d = typeof oauth_signup_dto_1.OAuthSignupDto !== "undefined" && oauth_signup_dto_1.OAuthSignupDto) === "function" ? _d : Object]),
+    __metadata("design:returntype", Promise)
+], AuthController.prototype, "oauthSignup", null);
+__decorate([
+    (0, common_1.Put)('change-password'),
+    (0, swagger_1.ApiBearerAuth)(),
+    (0, swagger_1.ApiOperation)({ summary: 'Change password (required on first login)' }),
+    (0, swagger_1.ApiBody)({ type: change_password_dto_1.ChangePasswordDto }),
+    (0, swagger_1.ApiResponse)({ status: 200, description: 'Password changed successfully' }),
+    (0, swagger_1.ApiResponse)({ status: 401, description: 'Unauthorized - invalid current password' }),
+    (0, swagger_1.ApiResponse)({ status: 404, description: 'User not found' }),
+    __param(0, (0, common_1.Req)()),
+    __param(1, (0, common_1.Body)()),
+    __metadata("design:type", Function),
+    __metadata("design:paramtypes", [Object, typeof (_e = typeof change_password_dto_1.ChangePasswordDto !== "undefined" && change_password_dto_1.ChangePasswordDto) === "function" ? _e : Object]),
+    __metadata("design:returntype", Promise)
+], AuthController.prototype, "changePassword", null);
 exports.AuthController = AuthController = __decorate([
+    (0, swagger_1.ApiTags)('Authentication'),
+    (0, swagger_1.ApiHeader)({
+        name: 'X-Tenant-ID',
+        description: 'Tenant ID (optional - defaults to Super Admin Tenant ID: 9923a60e-1049-412c-a67c-386157b63ed8)',
+        required: false,
+    }),
     (0, common_1.Controller)('auth'),
     __metadata("design:paramtypes", [typeof (_a = typeof auth_service_1.AuthService !== "undefined" && auth_service_1.AuthService) === "function" ? _a : Object])
 ], AuthController);
@@ -485,21 +655,22 @@ let AuthService = class AuthService {
     }
     async validateUser(tenantId, loginDto) {
         const { email, password } = loginDto;
+        if (!email || !password) {
+            throw new common_1.HttpException('Email and password are required', common_1.HttpStatus.BAD_REQUEST);
+        }
         try {
-            const response = await (0, rxjs_1.firstValueFrom)(this.httpService.get(`http://localhost:8083/users/email/${email}`, {
+            const response = await (0, rxjs_1.firstValueFrom)(this.httpService.get(`http://localhost:8083/users/email/${encodeURIComponent(email)}`, {
                 headers: {
                     'X-Tenant-ID': tenantId,
                 },
             }));
             const user = response.data;
             if (!user) {
-                console.log("User not found");
-                throw new common_1.HttpException('User not found', common_1.HttpStatus.NOT_FOUND);
+                throw new common_1.HttpException('Invalid email or password', common_1.HttpStatus.UNAUTHORIZED);
             }
             const isPasswordValid = await bcrypt.compare(password, user.password);
             if (!isPasswordValid) {
-                console.log("Invaid password");
-                throw new common_1.HttpException('Invalid credentials', common_1.HttpStatus.UNAUTHORIZED);
+                throw new common_1.HttpException('Invalid email or password', common_1.HttpStatus.UNAUTHORIZED);
             }
             return user;
         }
@@ -507,26 +678,213 @@ let AuthService = class AuthService {
             if (error instanceof common_1.HttpException) {
                 throw error;
             }
-            console.error("Unexpected error:", error);
-            throw new common_1.HttpException('User service error', common_1.HttpStatus.INTERNAL_SERVER_ERROR);
+            if (error.response) {
+                const status = error.response.status;
+                const message = error.response.data?.message || error.response.data || 'User service error';
+                if (status === common_1.HttpStatus.NOT_FOUND) {
+                    throw new common_1.HttpException('Invalid email or password', common_1.HttpStatus.UNAUTHORIZED);
+                }
+                throw new common_1.HttpException(message, status);
+            }
+            if (error.code === 'ECONNREFUSED' || error.code === 'ETIMEDOUT') {
+                throw new common_1.HttpException('User service is currently unavailable. Please try again later.', common_1.HttpStatus.SERVICE_UNAVAILABLE);
+            }
+            if (error.message && error.message.includes('suspended')) {
+                throw new common_1.HttpException(error.message, common_1.HttpStatus.FORBIDDEN);
+            }
+            throw new common_1.HttpException(`Authentication failed: ${error.message || 'Unknown error'}`, common_1.HttpStatus.INTERNAL_SERVER_ERROR);
         }
     }
     async login(user, tenantId) {
-        const dataSource = await this.tenantConnectionFactory(tenantId, 'auth');
-        const authTokenRepo = dataSource.getRepository(auth_token_1.AuthToken);
-        const payload = { userId: user.id, tenantId };
-        const accessToken = this.jwtService.sign(payload, { expiresIn: '1h' });
-        const tokenRecord = authTokenRepo.create({
-            userId: user.id,
-            token: accessToken,
-            isActive: true,
-            isExpired: false,
-            isRevoked: false,
-            expiresAt: new Date(Date.now() + 60 * 60 * 1000),
-        });
-        await authTokenRepo.save(tokenRecord);
-        user.password = undefined;
-        return { access_token: accessToken, user };
+        try {
+            const dataSource = await this.tenantConnectionFactory(tenantId, 'auth');
+            const authTokenRepo = dataSource.getRepository(auth_token_1.AuthToken);
+            const userRolesAndPermissions = await this.getUserRolesAndPermissions(tenantId, user.id);
+            const expiresIn = this.configService.get('JWT_EXPIRES_IN') || '1h';
+            const now = Math.floor(Date.now() / 1000);
+            const expiresInSeconds = this.parseExpiresIn(expiresIn);
+            const payload = {
+                sub: user.id,
+                iss: 'event-core',
+                aud: tenantId,
+                exp: now + expiresInSeconds,
+                iat: now,
+                userId: user.id,
+                tenantId: tenantId,
+                email: user.email,
+                roles: userRolesAndPermissions.roles.map((r) => r.name),
+                permissions: userRolesAndPermissions.permissions,
+                scope: userRolesAndPermissions.permissions.join(' '),
+            };
+            const accessToken = this.jwtService.sign(payload, { expiresIn });
+            const expiresAt = new Date();
+            expiresAt.setSeconds(expiresAt.getSeconds() + expiresInSeconds);
+            const tokenRecord = authTokenRepo.create({
+                userId: user.id,
+                token: accessToken,
+                isActive: true,
+                isExpired: false,
+                isRevoked: false,
+                expiresAt,
+            });
+            await authTokenRepo.save(tokenRecord);
+            const { password, ...safeUser } = user;
+            return {
+                access_token: accessToken,
+                token_type: 'Bearer',
+                expires_in: expiresInSeconds,
+                scope: userRolesAndPermissions.permissions.join(' '),
+                user: {
+                    id: safeUser.id,
+                    email: safeUser.email,
+                    userName: safeUser.userName,
+                    fullName: safeUser.fullName,
+                    firstName: safeUser.firstName,
+                    middleName: safeUser.middleName,
+                    lastName: safeUser.lastName,
+                    mobileNumber: safeUser.mobileNumber,
+                    isActive: safeUser.isActive,
+                    isFirstLogin: safeUser.isFirstLogin || false,
+                },
+                roles: userRolesAndPermissions.roles.map((r) => ({
+                    id: r.id,
+                    name: r.name,
+                    description: r.description,
+                })),
+                permissions: userRolesAndPermissions.permissions.map((p) => ({
+                    name: p,
+                })),
+            };
+        }
+        catch (error) {
+            throw new common_1.HttpException(`Failed to generate authentication token: ${error.message}`, common_1.HttpStatus.INTERNAL_SERVER_ERROR);
+        }
+    }
+    async getUserRolesAndPermissions(tenantId, userId) {
+        try {
+            const userConn = await this.tenantConnectionFactory(tenantId, 'user');
+            const roles = await userConn.query(`
+                SELECT DISTINCT r.id, r.name, r.description
+                FROM "user"."user_roles" ur
+                JOIN "user"."roles" r ON r.id = ur.role_id
+                WHERE ur.user_id = $1
+                ORDER BY r.name
+            `, [userId]);
+            const allPermissions = await userConn.query(`
+                -- Permissions from roles
+                SELECT DISTINCT p.name
+                FROM "user"."user_roles" ur
+                JOIN "user"."role_permissions" rp ON rp.role_id = ur.role_id
+                JOIN "user"."permissions" p ON p.id = rp.permission_id
+                WHERE ur.user_id = $1
+                
+                UNION
+                
+                -- Direct user permissions
+                SELECT DISTINCT p.name
+                FROM "user"."user_permissions" up
+                JOIN "user"."permissions" p ON p.id = up.permission_id
+                WHERE up.user_id = $1
+                
+                ORDER BY name
+            `, [userId]);
+            return {
+                roles: roles || [],
+                permissions: allPermissions.map((row) => row.name) || [],
+            };
+        }
+        catch (error) {
+            return {
+                roles: [],
+                permissions: [],
+            };
+        }
+    }
+    parseExpiresIn(expiresIn) {
+        const match = expiresIn.match(/^(\d+)([smhd])$/);
+        if (!match) {
+            return 3600;
+        }
+        const value = parseInt(match[1]);
+        const unit = match[2];
+        switch (unit) {
+            case 's':
+                return value;
+            case 'm':
+                return value * 60;
+            case 'h':
+                return value * 3600;
+            case 'd':
+                return value * 86400;
+            default:
+                return 3600;
+        }
+    }
+    async changePassword(tenantId, userId, currentPassword, newPassword) {
+        try {
+            const userConn = await this.tenantConnectionFactory(tenantId, 'user');
+            const user = await userConn.query(`SELECT id, password, is_first_login FROM "user"."users" WHERE id = $1`, [userId]);
+            if (!user || user.length === 0) {
+                throw new common_1.HttpException('User not found', common_1.HttpStatus.NOT_FOUND);
+            }
+            const userData = user[0];
+            if (!userData.is_first_login) {
+                const isPasswordValid = await bcrypt.compare(currentPassword, userData.password);
+                if (!isPasswordValid) {
+                    throw new common_1.HttpException('Current password is incorrect', common_1.HttpStatus.UNAUTHORIZED);
+                }
+            }
+            const hashedPassword = await bcrypt.hash(newPassword, 10);
+            await userConn.query(`UPDATE "user"."users" 
+                 SET password = $1, 
+                     is_first_login = false, 
+                     password_changed_at = CURRENT_TIMESTAMP 
+                 WHERE id = $2`, [hashedPassword, userId]);
+        }
+        catch (error) {
+            if (error instanceof common_1.HttpException) {
+                throw error;
+            }
+            throw new common_1.HttpException(`Failed to change password: ${error.message}`, common_1.HttpStatus.INTERNAL_SERVER_ERROR);
+        }
+    }
+    async signup(tenantId, signupDto) {
+        try {
+            const response = await (0, rxjs_1.firstValueFrom)(this.httpService.post(`http://localhost:8083/users/signup`, signupDto, {
+                headers: {
+                    'X-Tenant-ID': tenantId,
+                },
+            }));
+            const user = response.data;
+            return await this.login(user, tenantId);
+        }
+        catch (error) {
+            if (error.response) {
+                const status = error.response.status;
+                const message = error.response.data?.message || error.response.data || 'Signup failed';
+                throw new common_1.HttpException(message, status);
+            }
+            throw new common_1.HttpException(`Signup failed: ${error.message || 'Unknown error'}`, common_1.HttpStatus.INTERNAL_SERVER_ERROR);
+        }
+    }
+    async oauthSignup(tenantId, oauthDto) {
+        try {
+            const response = await (0, rxjs_1.firstValueFrom)(this.httpService.post(`http://localhost:8083/users/oauth-signup`, oauthDto, {
+                headers: {
+                    'X-Tenant-ID': tenantId,
+                },
+            }));
+            const user = response.data;
+            return await this.login(user, tenantId);
+        }
+        catch (error) {
+            if (error.response) {
+                const status = error.response.status;
+                const message = error.response.data?.message || error.response.data || 'OAuth signup failed';
+                throw new common_1.HttpException(message, status);
+            }
+            throw new common_1.HttpException(`OAuth signup failed: ${error.message || 'Unknown error'}`, common_1.HttpStatus.INTERNAL_SERVER_ERROR);
+        }
     }
 };
 exports.AuthService = AuthService;
@@ -595,15 +953,37 @@ module.exports = require("class-validator");
 
 /***/ }),
 /* 17 */
-/***/ ((__unused_webpack_module, exports, __webpack_require__) => {
+/***/ (function(__unused_webpack_module, exports, __webpack_require__) {
 
 
+var __decorate = (this && this.__decorate) || function (decorators, target, key, desc) {
+    var c = arguments.length, r = c < 3 ? target : desc === null ? desc = Object.getOwnPropertyDescriptor(target, key) : desc, d;
+    if (typeof Reflect === "object" && typeof Reflect.decorate === "function") r = Reflect.decorate(decorators, target, key, desc);
+    else for (var i = decorators.length - 1; i >= 0; i--) if (d = decorators[i]) r = (c < 3 ? d(r) : c > 3 ? d(target, key, r) : d(target, key)) || r;
+    return c > 3 && r && Object.defineProperty(target, key, r), r;
+};
+var __metadata = (this && this.__metadata) || function (k, v) {
+    if (typeof Reflect === "object" && typeof Reflect.metadata === "function") return Reflect.metadata(k, v);
+};
 Object.defineProperty(exports, "__esModule", ({ value: true }));
-exports.Public = exports.IS_PUBLIC_KEY = void 0;
-const common_1 = __webpack_require__(1);
-exports.IS_PUBLIC_KEY = 'isPublic';
-const Public = () => (0, common_1.SetMetadata)(exports.IS_PUBLIC_KEY, true);
-exports.Public = Public;
+exports.ChangePasswordDto = void 0;
+const class_validator_1 = __webpack_require__(16);
+class ChangePasswordDto {
+    currentPassword;
+    newPassword;
+}
+exports.ChangePasswordDto = ChangePasswordDto;
+__decorate([
+    (0, class_validator_1.IsNotEmpty)(),
+    (0, class_validator_1.IsString)(),
+    __metadata("design:type", String)
+], ChangePasswordDto.prototype, "currentPassword", void 0);
+__decorate([
+    (0, class_validator_1.IsNotEmpty)(),
+    (0, class_validator_1.IsString)(),
+    (0, class_validator_1.MinLength)(6, { message: 'New password must be at least 6 characters long' }),
+    __metadata("design:type", String)
+], ChangePasswordDto.prototype, "newPassword", void 0);
 
 
 /***/ }),
@@ -617,14 +997,187 @@ var __decorate = (this && this.__decorate) || function (decorators, target, key,
     else for (var i = decorators.length - 1; i >= 0; i--) if (d = decorators[i]) r = (c < 3 ? d(r) : c > 3 ? d(target, key, r) : d(target, key)) || r;
     return c > 3 && r && Object.defineProperty(target, key, r), r;
 };
+var __metadata = (this && this.__metadata) || function (k, v) {
+    if (typeof Reflect === "object" && typeof Reflect.metadata === "function") return Reflect.metadata(k, v);
+};
+Object.defineProperty(exports, "__esModule", ({ value: true }));
+exports.SignupDto = void 0;
+const class_validator_1 = __webpack_require__(16);
+class SignupDto {
+    email;
+    password;
+    firstName;
+    middleName;
+    lastName;
+    mobileNumber;
+    userName;
+}
+exports.SignupDto = SignupDto;
+__decorate([
+    (0, class_validator_1.IsNotEmpty)(),
+    (0, class_validator_1.IsEmail)(),
+    __metadata("design:type", String)
+], SignupDto.prototype, "email", void 0);
+__decorate([
+    (0, class_validator_1.IsNotEmpty)(),
+    (0, class_validator_1.IsString)(),
+    (0, class_validator_1.MinLength)(6),
+    __metadata("design:type", String)
+], SignupDto.prototype, "password", void 0);
+__decorate([
+    (0, class_validator_1.IsNotEmpty)(),
+    (0, class_validator_1.IsString)(),
+    __metadata("design:type", String)
+], SignupDto.prototype, "firstName", void 0);
+__decorate([
+    (0, class_validator_1.IsOptional)(),
+    (0, class_validator_1.IsString)(),
+    __metadata("design:type", String)
+], SignupDto.prototype, "middleName", void 0);
+__decorate([
+    (0, class_validator_1.IsNotEmpty)(),
+    (0, class_validator_1.IsString)(),
+    __metadata("design:type", String)
+], SignupDto.prototype, "lastName", void 0);
+__decorate([
+    (0, class_validator_1.IsNotEmpty)(),
+    (0, class_validator_1.IsString)(),
+    __metadata("design:type", String)
+], SignupDto.prototype, "mobileNumber", void 0);
+__decorate([
+    (0, class_validator_1.IsNotEmpty)(),
+    (0, class_validator_1.IsString)(),
+    __metadata("design:type", String)
+], SignupDto.prototype, "userName", void 0);
+
+
+/***/ }),
+/* 19 */
+/***/ (function(__unused_webpack_module, exports, __webpack_require__) {
+
+
+var __decorate = (this && this.__decorate) || function (decorators, target, key, desc) {
+    var c = arguments.length, r = c < 3 ? target : desc === null ? desc = Object.getOwnPropertyDescriptor(target, key) : desc, d;
+    if (typeof Reflect === "object" && typeof Reflect.decorate === "function") r = Reflect.decorate(decorators, target, key, desc);
+    else for (var i = decorators.length - 1; i >= 0; i--) if (d = decorators[i]) r = (c < 3 ? d(r) : c > 3 ? d(target, key, r) : d(target, key)) || r;
+    return c > 3 && r && Object.defineProperty(target, key, r), r;
+};
+var __metadata = (this && this.__metadata) || function (k, v) {
+    if (typeof Reflect === "object" && typeof Reflect.metadata === "function") return Reflect.metadata(k, v);
+};
+Object.defineProperty(exports, "__esModule", ({ value: true }));
+exports.OAuthSignupDto = void 0;
+const class_validator_1 = __webpack_require__(16);
+class OAuthSignupDto {
+    provider;
+    oauthId;
+    email;
+    firstName;
+    middleName;
+    lastName;
+    mobileNumber;
+    userName;
+    profilePicture;
+}
+exports.OAuthSignupDto = OAuthSignupDto;
+__decorate([
+    (0, class_validator_1.IsNotEmpty)(),
+    (0, class_validator_1.IsString)(),
+    __metadata("design:type", String)
+], OAuthSignupDto.prototype, "provider", void 0);
+__decorate([
+    (0, class_validator_1.IsNotEmpty)(),
+    (0, class_validator_1.IsString)(),
+    __metadata("design:type", String)
+], OAuthSignupDto.prototype, "oauthId", void 0);
+__decorate([
+    (0, class_validator_1.IsNotEmpty)(),
+    (0, class_validator_1.IsEmail)(),
+    __metadata("design:type", String)
+], OAuthSignupDto.prototype, "email", void 0);
+__decorate([
+    (0, class_validator_1.IsNotEmpty)(),
+    (0, class_validator_1.IsString)(),
+    __metadata("design:type", String)
+], OAuthSignupDto.prototype, "firstName", void 0);
+__decorate([
+    (0, class_validator_1.IsOptional)(),
+    (0, class_validator_1.IsString)(),
+    __metadata("design:type", String)
+], OAuthSignupDto.prototype, "middleName", void 0);
+__decorate([
+    (0, class_validator_1.IsNotEmpty)(),
+    (0, class_validator_1.IsString)(),
+    __metadata("design:type", String)
+], OAuthSignupDto.prototype, "lastName", void 0);
+__decorate([
+    (0, class_validator_1.IsOptional)(),
+    (0, class_validator_1.IsString)(),
+    __metadata("design:type", String)
+], OAuthSignupDto.prototype, "mobileNumber", void 0);
+__decorate([
+    (0, class_validator_1.IsOptional)(),
+    (0, class_validator_1.IsString)(),
+    __metadata("design:type", String)
+], OAuthSignupDto.prototype, "userName", void 0);
+__decorate([
+    (0, class_validator_1.IsOptional)(),
+    (0, class_validator_1.IsString)(),
+    __metadata("design:type", String)
+], OAuthSignupDto.prototype, "profilePicture", void 0);
+
+
+/***/ }),
+/* 20 */
+/***/ ((__unused_webpack_module, exports, __webpack_require__) => {
+
+
+Object.defineProperty(exports, "__esModule", ({ value: true }));
+exports.Public = exports.IS_PUBLIC_KEY = void 0;
+const common_1 = __webpack_require__(1);
+exports.IS_PUBLIC_KEY = 'isPublic';
+const Public = () => (0, common_1.SetMetadata)(exports.IS_PUBLIC_KEY, true);
+exports.Public = Public;
+
+
+/***/ }),
+/* 21 */
+/***/ ((module) => {
+
+module.exports = require("@nestjs/swagger");
+
+/***/ }),
+/* 22 */
+/***/ (function(__unused_webpack_module, exports, __webpack_require__) {
+
+
+var __decorate = (this && this.__decorate) || function (decorators, target, key, desc) {
+    var c = arguments.length, r = c < 3 ? target : desc === null ? desc = Object.getOwnPropertyDescriptor(target, key) : desc, d;
+    if (typeof Reflect === "object" && typeof Reflect.decorate === "function") r = Reflect.decorate(decorators, target, key, desc);
+    else for (var i = decorators.length - 1; i >= 0; i--) if (d = decorators[i]) r = (c < 3 ? d(r) : c > 3 ? d(target, key, r) : d(target, key)) || r;
+    return c > 3 && r && Object.defineProperty(target, key, r), r;
+};
+var __metadata = (this && this.__metadata) || function (k, v) {
+    if (typeof Reflect === "object" && typeof Reflect.metadata === "function") return Reflect.metadata(k, v);
+};
+var _a;
 Object.defineProperty(exports, "__esModule", ({ value: true }));
 exports.TenantMiddleware = void 0;
 const common_1 = __webpack_require__(1);
+const config_1 = __webpack_require__(4);
 let TenantMiddleware = class TenantMiddleware {
+    configService;
+    superAdminTenantId;
+    constructor(configService) {
+        this.configService = configService;
+        this.superAdminTenantId = this.configService.get('SUPER_ADMIN_TENANT_ID') ||
+            this.configService.get('superAdminTenantId') ||
+            '9923a60e-1049-412c-a67c-386157b63ed8';
+    }
     use(req, res, next) {
-        const tenantId = req.headers['x-tenant-id'];
+        let tenantId = req.headers['x-tenant-id'];
         if (!tenantId) {
-            throw new common_1.BadRequestException('Missing X-Tenant-ID header');
+            tenantId = this.superAdminTenantId;
         }
         req.tenantId = tenantId;
         next();
@@ -632,12 +1185,13 @@ let TenantMiddleware = class TenantMiddleware {
 };
 exports.TenantMiddleware = TenantMiddleware;
 exports.TenantMiddleware = TenantMiddleware = __decorate([
-    (0, common_1.Injectable)()
+    (0, common_1.Injectable)(),
+    __metadata("design:paramtypes", [typeof (_a = typeof config_1.ConfigService !== "undefined" && config_1.ConfigService) === "function" ? _a : Object])
 ], TenantMiddleware);
 
 
 /***/ }),
-/* 19 */
+/* 23 */
 /***/ (function(__unused_webpack_module, exports, __webpack_require__) {
 
 
@@ -657,7 +1211,7 @@ const common_1 = __webpack_require__(1);
 const core_1 = __webpack_require__(2);
 const jwt_1 = __webpack_require__(6);
 const config_1 = __webpack_require__(4);
-const guard_decorator_1 = __webpack_require__(17);
+const guard_decorator_1 = __webpack_require__(20);
 let JwtAuthGuard = class JwtAuthGuard {
     jwtService;
     configService;
@@ -669,9 +1223,11 @@ let JwtAuthGuard = class JwtAuthGuard {
     }
     canActivate(context) {
         const request = context.switchToHttp().getRequest();
-        const tenantId = request.headers['x-tenant-id'];
-        if (!tenantId)
-            throw new common_1.BadRequestException('Missing X-Tenant-ID header');
+        let tenantId = request.headers['x-tenant-id'];
+        if (!tenantId) {
+            tenantId = this.configService.get('SUPER_ADMIN_TENANT_ID') ||
+                '9923a60e-1049-412c-a67c-386157b63ed8';
+        }
         request.tenantId = tenantId;
         const isPublic = this.reflector.getAllAndOverride(guard_decorator_1.IS_PUBLIC_KEY, [
             context.getHandler(),
@@ -705,13 +1261,7 @@ exports.JwtAuthGuard = JwtAuthGuard = __decorate([
 
 
 /***/ }),
-/* 20 */
-/***/ ((module) => {
-
-module.exports = require("@nestjs/swagger");
-
-/***/ }),
-/* 21 */
+/* 24 */
 /***/ ((module) => {
 
 module.exports = require("body-parser");

@@ -7,10 +7,10 @@ export class Permission {
     @PrimaryGeneratedColumn('uuid')
     id: string;
 
-    @Column({ unique: true })
-    key: string; // e.g. 'EVENT_CREATE'
+    @Column({ name: 'name', unique: true })
+    name: string; // e.g. 'CREATE', 'READ', 'ALL'
 
-    @Column()
+    @Column({ name: 'description', type: 'text', nullable: true })
     description: string;
 
     @ManyToMany(() => Role, role => role.permissions)

@@ -1,22 +1,84 @@
 import {AuthService} from '../services/auth.service';
 import {LoginDto} from '../dto/login.dto';
-import {Body, Controller, HttpException, HttpStatus, Post, Req} from '@nestjs/common';
+import {ChangePasswordDto} from '../dto/change-password.dto';
+import {SignupDto} from '../dto/signup.dto';
+import {OAuthSignupDto} from '../dto/oauth-signup.dto';
+import {Body, Controller, HttpException, HttpStatus, Post, Req, Put} from '@nestjs/common';
 import {Public} from "@app/commons/decorators/guard.decorator";
+import {ApiTags, ApiOperation, ApiResponse, ApiHeader, ApiBody, ApiBearerAuth} from '@nestjs/swagger';
 
-
+@ApiTags('Authentication')
+@ApiHeader({
+    name: 'X-Tenant-ID',
+    description: 'Tenant ID (optional - defaults to Super Admin Tenant ID: 9923a60e-1049-412c-a67c-386157b63ed8)',
+    required: false,
+})
 @Controller('auth')
 export class AuthController {
     constructor(private readonly authService: AuthService) {
     }
 
-    // @Public() @Post('login') async login(@Req() req, @Body() loginDto: LoginDto) {
-    //     const tenantId = req.tenantId;
-    //     const user = await this.authService.validateUser(tenantId, loginDto);
-    //     return this.authService.login(user, tenantId);
-    // }
-
     @Public()
     @Post('login')
+    @ApiOperation({ 
+        summary: 'User login',
+        description: 'Authenticate a user and receive an access token with roles and permissions. Follows OAuth2/OIDC standards.'
+    })
+    @ApiBody({ type: LoginDto })
+    @ApiResponse({ 
+        status: 200, 
+        description: 'Login successful. Returns OAuth2-compliant token response with user info, roles, and permissions.',
+        schema: {
+            type: 'object',
+            properties: {
+                access_token: { type: 'string', description: 'JWT access token (OAuth2 standard)' },
+                token_type: { type: 'string', example: 'Bearer', description: 'Token type (OAuth2 standard)' },
+                expires_in: { type: 'number', description: 'Token expiration time in seconds (OAuth2 standard)' },
+                scope: { type: 'string', description: 'OAuth2 scope - space-separated list of permissions' },
+                user: {
+                    type: 'object',
+                    properties: {
+                        id: { type: 'string', format: 'uuid' },
+                        email: { type: 'string' },
+                        userName: { type: 'string' },
+                        fullName: { type: 'string' },
+                        firstName: { type: 'string' },
+                        middleName: { type: 'string', nullable: true },
+                        lastName: { type: 'string' },
+                        mobileNumber: { type: 'string' },
+                        isActive: { type: 'boolean' },
+                    }
+                },
+                roles: {
+                    type: 'array',
+                    items: {
+                        type: 'object',
+                        properties: {
+                            id: { type: 'string', format: 'uuid' },
+                            name: { type: 'string' },
+                            description: { type: 'string', nullable: true },
+                        }
+                    },
+                    description: 'User roles with descriptions'
+                },
+                permissions: {
+                    type: 'array',
+                    items: {
+                        type: 'object',
+                        properties: {
+                            name: { type: 'string' },
+                        }
+                    },
+                    description: 'User permissions (from roles and direct assignments)'
+                },
+            }
+        }
+    })
+    @ApiResponse({ status: 400, description: 'Bad request - missing email or password' })
+    @ApiResponse({ status: 401, description: 'Unauthorized - invalid email or password' })
+    @ApiResponse({ status: 403, description: 'Forbidden - tenant is suspended or user account is inactive' })
+    @ApiResponse({ status: 410, description: 'Gone - user account has been deleted' })
+    @ApiResponse({ status: 503, description: 'Service unavailable - user service is down' })
     async login(@Req() req, @Body() loginDto: LoginDto) {
         const tenantId = req.tenantId;
 
@@ -36,6 +98,75 @@ export class AuthController {
                 'Login failed',
                 HttpStatus.INTERNAL_SERVER_ERROR,
             );
+        }
+    }
+
+    @Public()
+    @Post('signup')
+    @ApiOperation({ summary: 'Signup new BUYER user with email/password' })
+    @ApiBody({ type: SignupDto })
+    @ApiResponse({ status: 201, description: 'User signed up and logged in successfully' })
+    @ApiResponse({ status: 400, description: 'Bad request - validation error' })
+    @ApiResponse({ status: 409, description: 'User already exists' })
+    async signup(@Req() req, @Body() signupDto: SignupDto) {
+        const tenantId = req.tenantId;
+        try {
+            return await this.authService.signup(tenantId, signupDto);
+        } catch (error) {
+            if (error instanceof HttpException) {
+                throw error;
+            }
+            throw new HttpException('Signup failed', HttpStatus.INTERNAL_SERVER_ERROR);
+        }
+    }
+
+    @Public()
+    @Post('oauth-signup')
+    @ApiOperation({ summary: 'Signup new BUYER user with OAuth (Google/Apple)' })
+    @ApiBody({ type: OAuthSignupDto })
+    @ApiResponse({ status: 201, description: 'User signed up via OAuth and logged in successfully' })
+    @ApiResponse({ status: 400, description: 'Bad request - validation error' })
+    @ApiResponse({ status: 409, description: 'User already exists' })
+    async oauthSignup(@Req() req, @Body() oauthDto: OAuthSignupDto) {
+        const tenantId = req.tenantId;
+        try {
+            return await this.authService.oauthSignup(tenantId, oauthDto);
+        } catch (error) {
+            if (error instanceof HttpException) {
+                throw error;
+            }
+            throw new HttpException('OAuth signup failed', HttpStatus.INTERNAL_SERVER_ERROR);
+        }
+    }
+
+    @Put('change-password')
+    @ApiBearerAuth()
+    @ApiOperation({ summary: 'Change password (required on first login)' })
+    @ApiBody({ type: ChangePasswordDto })
+    @ApiResponse({ status: 200, description: 'Password changed successfully' })
+    @ApiResponse({ status: 401, description: 'Unauthorized - invalid current password' })
+    @ApiResponse({ status: 404, description: 'User not found' })
+    async changePassword(@Req() req, @Body() changePasswordDto: ChangePasswordDto) {
+        const tenantId = req.tenantId;
+        const userId = req.user?.userId || req.user?.sub;
+        
+        if (!userId) {
+            throw new HttpException('User not authenticated', HttpStatus.UNAUTHORIZED);
+        }
+
+        try {
+            await this.authService.changePassword(
+                tenantId,
+                userId,
+                changePasswordDto.currentPassword,
+                changePasswordDto.newPassword,
+            );
+            return { message: 'Password changed successfully' };
+        } catch (error) {
+            if (error instanceof HttpException) {
+                throw error;
+            }
+            throw new HttpException('Password change failed', HttpStatus.INTERNAL_SERVER_ERROR);
         }
     }
 

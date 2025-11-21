@@ -18,6 +18,11 @@ export class GatewayController {
 
     @All('*')
     async proxy(@Req() req: Request, @Res() res: Response) {
+        // Skip docs routes - handled by DocsController
+        if (req.path.startsWith('/docs') || req.path.startsWith('/api')) {
+            return res.status(404).json({ message: 'Route not found' });
+        }
+
         try {
             const result = await this.gatewayService.forwardRequest(req);
 

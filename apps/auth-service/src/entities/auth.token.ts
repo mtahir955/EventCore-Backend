@@ -1,6 +1,6 @@
 import { Entity, PrimaryGeneratedColumn, Column, CreateDateColumn, UpdateDateColumn } from 'typeorm';
 
-@Entity('auth_tokens')
+@Entity({ name: 'auth_tokens', schema: 'auth' })
 export class AuthToken {
   @PrimaryGeneratedColumn('uuid')
   id: string;

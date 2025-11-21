@@ -21,9 +21,13 @@ export class JwtAuthGuard implements CanActivate {
     canActivate(context: ExecutionContext): boolean {
         const request = context.switchToHttp().getRequest();
 
-        // 🔹 1. Tenant ID must always exist
-        const tenantId = request.headers['x-tenant-id'];
-        if (!tenantId) throw new BadRequestException('Missing X-Tenant-ID header');
+        // 🔹 1. Tenant ID - use default if not provided
+        let tenantId = request.headers['x-tenant-id'];
+        if (!tenantId) {
+            // Use super admin tenant ID as default
+            tenantId = this.configService.get<string>('SUPER_ADMIN_TENANT_ID') || 
+                       '9923a60e-1049-412c-a67c-386157b63ed8';
+        }
         request.tenantId = tenantId;
 
         // 🔹 2. Check if route is public

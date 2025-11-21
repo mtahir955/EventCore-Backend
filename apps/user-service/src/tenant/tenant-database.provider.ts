@@ -2,6 +2,9 @@ import {DataSource, DataSourceOptions} from 'typeorm';
 import {ConfigService} from '@nestjs/config';
 import {User} from '../entities/user.entity';
 import * as bcrypt from 'bcrypt';
+import {Role} from "../entities/role.entity";
+import {Permission} from "../entities/permission.entity";
+import {EndpointPermission} from "../entities/endpoint-permission.entity";
 
 const tenantConnections = new Map<string, DataSource>();
 let masterConnection: DataSource | null = null;
@@ -16,7 +19,11 @@ export const createTenantConnection = (configService: ConfigService) => {
         }
 
         const tenantInfo = await getTenantInfoFromMasterDB(tenantId, configService);
-        if (!tenantInfo) throw new Error(`Tenant ${tenantId} not found`);
+        if (!tenantInfo) {
+            throw new Error(`Tenant with ID ${tenantId} not found in master database`);
+        }
+        
+        // Status check is done in getTenantInfoFromMasterDB
 
         const options: DataSourceOptions = {
             type: 'postgres',
@@ -26,27 +33,30 @@ export const createTenantConnection = (configService: ConfigService) => {
             password: tenantInfo.db_password,
             database: tenantInfo.db_name,
             schema,
-            entities: [User],
+            entities: [User, Role, Permission, EndpointPermission],
             synchronize: true, // disable in production
         };
 
-        const dataSource = new DataSource(options);
-        await dataSource.initialize();
+        try {
+            const dataSource = new DataSource(options);
+            await dataSource.initialize();
 
-        const userSchema = configService.get<string>('DB_SCHEMA_USER')!;
-        await dataSource.query(`CREATE SCHEMA IF NOT EXISTS "${userSchema}"`);
+            // Ensure user schema exists
+            const userSchema = configService.get<string>('DB_SCHEMA_USER')!;
+            if (userSchema && userSchema !== 'public') {
+                await dataSource.query(`CREATE SCHEMA IF NOT EXISTS "${userSchema}"`);
+            }
 
-        tenantConnections.set(cacheKey, dataSource);
-        return dataSource;
+            tenantConnections.set(cacheKey, dataSource);
+            return dataSource;
+        } catch (error) {
+            throw new Error(
+                `Failed to connect to tenant database ${tenantInfo.db_name}: ${error.message}`
+            );
+        }
     };
 };
 
-interface TenantInfo {
-    db_name: string;
-    db_username: string;
-    db_password: string;
-    schemas: Record<'user' | 'auth' | 'admin', string>;
-}
 
 async function getMasterConnection(configService: ConfigService): Promise<DataSource> {
     if (masterConnection && masterConnection.isInitialized) return masterConnection;
@@ -67,20 +77,35 @@ async function getMasterConnection(configService: ConfigService): Promise<DataSo
     return masterConnection;
 }
 
+interface TenantInfo {
+    db_name: string;
+    db_username: string;
+    db_password: string;
+    schemas: Record<'user' | 'auth' | 'admin', string>;
+    status: string;
+}
+
 async function getTenantInfoFromMasterDB(tenantId: string, configService: ConfigService,): Promise<TenantInfo | null> {
     const masterConn = await getMasterConnection(configService);
 
-    const result = await masterConn.query(`SELECT db_name, db_username, db_password, schemas
+    const result = await masterConn.query(`SELECT db_name, db_username, db_password, schemas, status
                                            FROM admin.tenants
                                            WHERE id = $1`, [tenantId],);
 
     if (result.length === 0) return null;
 
     const tenant = result[0];
+    
+    // Check if tenant is active
+    if (tenant.status !== 'ACTIVE') {
+        throw new Error(`Tenant is suspended (status: ${tenant.status}). Please contact administrator.`);
+    }
+    
     return {
         db_name: tenant.db_name,
         db_username: tenant.db_username,
         db_password: tenant.db_password,
         schemas: tenant.schemas,
+        status: tenant.status,
     };
 }
