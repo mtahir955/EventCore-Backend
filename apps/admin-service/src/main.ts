@@ -3,6 +3,11 @@ import { NestFactory } from '@nestjs/core';
 import { AppModule } from './app.module';
 import { ConfigService } from "@nestjs/config";
 import { DocumentBuilder, SwaggerModule } from "@nestjs/swagger";
+import { JwtAuthGuard } from '@app/commons/guard/jwt.auth.guard';
+import { APP_GUARD, APP_INTERCEPTOR } from '@nestjs/core';
+import { TransformResponseInterceptor } from './interceptors/transform-response.interceptor';
+import * as bodyParser from 'body-parser';
+import multer from 'multer';
 
 async function bootstrap() {
     const app = await NestFactory.create(AppModule);
@@ -14,12 +19,24 @@ async function bootstrap() {
         transform: true,
     }));
 
-    // // Enable CORS
-    // app.enableCors({
-    //     origin: '*',
-    //     methods: 'GET,HEAD,PUT,PATCH,POST,DELETE',
-    //     allowedHeaders: 'Content-Type, Authorization, tenant-id',
-    // });
+    // Enable CORS
+    app.enableCors({
+        origin: '*',
+        methods: 'GET,HEAD,PUT,PATCH,POST,DELETE,OPTIONS',
+        allowedHeaders: 'Content-Type, Authorization, X-Tenant-ID, x-tenant-id',
+        credentials: true,
+    });
+
+    // Body parsing with increased limit for large payloads (e.g., tenant creation with all fields)
+    app.use(bodyParser.json({ limit: '50mb' }));
+    app.use(bodyParser.urlencoded({ limit: '50mb', extended: true }));
+
+    // Multer for multipart/form-data (file uploads)
+    const upload = multer({ 
+        storage: multer.memoryStorage(), // Store in memory, we'll save to disk in service
+        limits: { fileSize: 10 * 1024 * 1024 } // 10MB per file
+    });
+    app.use(upload.any());
 
     const configService = app.get(ConfigService);
     const port = configService.get<number>('ADMIN_SERVICE_PORT') || 8082;

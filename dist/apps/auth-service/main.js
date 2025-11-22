@@ -48,8 +48,14 @@ const bodyParser = __importStar(__webpack_require__(24));
 async function bootstrap() {
     const app = await core_1.NestFactory.create(auth_service_module_1.AuthServiceModule);
     app.useGlobalPipes(new common_1.ValidationPipe({ whitelist: true }));
-    app.use(bodyParser.json({ limit: '5mb' }));
-    app.use(bodyParser.urlencoded({ extended: true }));
+    app.enableCors({
+        origin: '*',
+        methods: 'GET,HEAD,PUT,PATCH,POST,DELETE,OPTIONS',
+        allowedHeaders: 'Content-Type, Authorization, X-Tenant-ID, x-tenant-id',
+        credentials: true,
+    });
+    app.use(bodyParser.json({ limit: '50mb' }));
+    app.use(bodyParser.urlencoded({ limit: '50mb', extended: true }));
     const configService = app.get(config_1.ConfigService);
     const port = configService.get('AUTH_SERVICE_PORT') || 8081;
     const SUPER_ADMIN_TENANT_ID = configService.get('SUPER_ADMIN_TENANT_ID') ||

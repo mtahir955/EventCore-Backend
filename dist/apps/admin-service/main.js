@@ -1,7 +1,121 @@
 /******/ (() => { // webpackBootstrap
 /******/ 	"use strict";
 /******/ 	var __webpack_modules__ = ([
-/* 0 */,
+/* 0 */
+/***/ (function(__unused_webpack_module, exports, __webpack_require__) {
+
+
+var __createBinding = (this && this.__createBinding) || (Object.create ? (function(o, m, k, k2) {
+    if (k2 === undefined) k2 = k;
+    var desc = Object.getOwnPropertyDescriptor(m, k);
+    if (!desc || ("get" in desc ? !m.__esModule : desc.writable || desc.configurable)) {
+      desc = { enumerable: true, get: function() { return m[k]; } };
+    }
+    Object.defineProperty(o, k2, desc);
+}) : (function(o, m, k, k2) {
+    if (k2 === undefined) k2 = k;
+    o[k2] = m[k];
+}));
+var __setModuleDefault = (this && this.__setModuleDefault) || (Object.create ? (function(o, v) {
+    Object.defineProperty(o, "default", { enumerable: true, value: v });
+}) : function(o, v) {
+    o["default"] = v;
+});
+var __importStar = (this && this.__importStar) || (function () {
+    var ownKeys = function(o) {
+        ownKeys = Object.getOwnPropertyNames || function (o) {
+            var ar = [];
+            for (var k in o) if (Object.prototype.hasOwnProperty.call(o, k)) ar[ar.length] = k;
+            return ar;
+        };
+        return ownKeys(o);
+    };
+    return function (mod) {
+        if (mod && mod.__esModule) return mod;
+        var result = {};
+        if (mod != null) for (var k = ownKeys(mod), i = 0; i < k.length; i++) if (k[i] !== "default") __createBinding(result, mod, k[i]);
+        __setModuleDefault(result, mod);
+        return result;
+    };
+})();
+var __importDefault = (this && this.__importDefault) || function (mod) {
+    return (mod && mod.__esModule) ? mod : { "default": mod };
+};
+Object.defineProperty(exports, "__esModule", ({ value: true }));
+const common_1 = __webpack_require__(1);
+const core_1 = __webpack_require__(2);
+const app_module_1 = __webpack_require__(3);
+const config_1 = __webpack_require__(6);
+const swagger_1 = __webpack_require__(11);
+const bodyParser = __importStar(__webpack_require__(43));
+const multer_1 = __importDefault(__webpack_require__(44));
+async function bootstrap() {
+    const app = await core_1.NestFactory.create(app_module_1.AppModule);
+    app.useGlobalPipes(new common_1.ValidationPipe({
+        whitelist: true,
+        forbidNonWhitelisted: true,
+        transform: true,
+    }));
+    app.enableCors({
+        origin: '*',
+        methods: 'GET,HEAD,PUT,PATCH,POST,DELETE,OPTIONS',
+        allowedHeaders: 'Content-Type, Authorization, X-Tenant-ID, x-tenant-id',
+        credentials: true,
+    });
+    app.use(bodyParser.json({ limit: '50mb' }));
+    app.use(bodyParser.urlencoded({ limit: '50mb', extended: true }));
+    const upload = (0, multer_1.default)({
+        storage: multer_1.default.memoryStorage(),
+        limits: { fileSize: 10 * 1024 * 1024 }
+    });
+    app.use(upload.any());
+    const configService = app.get(config_1.ConfigService);
+    const port = configService.get('ADMIN_SERVICE_PORT') || 8082;
+    const SUPER_ADMIN_TENANT_ID = configService.get('SUPER_ADMIN_TENANT_ID') || '9923a60e-1049-412c-a67c-386157b63ed8';
+    const swaggerConfig = new swagger_1.DocumentBuilder()
+        .setTitle('Event Core - Admin Service APIs')
+        .setDescription('Handles tenant management and admin operations. Default Tenant ID: ' + SUPER_ADMIN_TENANT_ID)
+        .setVersion('1.0')
+        .addBearerAuth()
+        .addServer(`http://localhost:${port}`)
+        .addApiKey({
+        type: 'apiKey',
+        name: 'X-Tenant-ID',
+        in: 'header',
+        description: `Tenant ID for multi-tenancy. If not provided, defaults to Super Admin Tenant ID: ${SUPER_ADMIN_TENANT_ID}`,
+    }, 'X-Tenant-ID')
+        .build();
+    const document = swagger_1.SwaggerModule.createDocument(app, swaggerConfig);
+    swagger_1.SwaggerModule.setup('docs', app, document, {
+        swaggerOptions: {
+            persistAuthorization: true,
+            defaultModelsExpandDepth: -1,
+            requestInterceptor: (req) => {
+                if (!req.headers['x-tenant-id']) {
+                    req.headers['x-tenant-id'] = SUPER_ADMIN_TENANT_ID;
+                }
+                return req;
+            },
+        },
+        customSiteTitle: 'Event Core - Admin Service API',
+        customCss: `
+            .swagger-ui .topbar { display: none; }
+            .swagger-ui .info { margin: 20px 0; }
+        `,
+    });
+    app.getHttpAdapter().get('/docs-json', (req, res) => {
+        res.json(document);
+    });
+    await app.listen(port);
+    console.log(`✅ Admin service running on http://localhost:${port}`);
+    console.log(`📚 Swagger UI available at http://localhost:${port}/docs`);
+    console.log(`📄 Swagger JSON available at http://localhost:${port}/docs-json`);
+    console.log(`🔑 Default Tenant ID: ${SUPER_ADMIN_TENANT_ID} (used when X-Tenant-ID header is not provided)`);
+}
+bootstrap();
+
+
+/***/ }),
 /* 1 */
 /***/ ((module) => {
 
@@ -37,9 +151,13 @@ const typeorm_2 = __webpack_require__(5);
 const config_1 = __webpack_require__(6);
 const tenant_entity_1 = __webpack_require__(7);
 const tenant_service_module_1 = __webpack_require__(8);
-const rbac_service_1 = __webpack_require__(21);
-const super_admin_service_1 = __webpack_require__(22);
-const tenant_init_service_1 = __webpack_require__(23);
+const rbac_service_1 = __webpack_require__(32);
+const super_admin_service_1 = __webpack_require__(33);
+const tenant_init_service_1 = __webpack_require__(34);
+const jwt_auth_guard_1 = __webpack_require__(29);
+const core_1 = __webpack_require__(2);
+const jwt_1 = __webpack_require__(9);
+const transform_response_interceptor_1 = __webpack_require__(41);
 let AppModule = AppModule_1 = class AppModule {
     dataSource;
     configService;
@@ -75,7 +193,17 @@ let AppModule = AppModule_1 = class AppModule {
 exports.AppModule = AppModule;
 exports.AppModule = AppModule = AppModule_1 = __decorate([
     (0, common_1.Module)({
-        imports: [config_1.ConfigModule.forRoot({ isGlobal: true }), typeorm_1.TypeOrmModule.forRootAsync({
+        imports: [
+            config_1.ConfigModule.forRoot({ isGlobal: true }),
+            jwt_1.JwtModule.registerAsync({
+                imports: [config_1.ConfigModule],
+                inject: [config_1.ConfigService],
+                useFactory: (config) => ({
+                    secret: config.get('JWT_SECRET') || 'your-secret-key',
+                    signOptions: { expiresIn: config.get('JWT_EXPIRES_IN') || '1h' },
+                }),
+            }),
+            typeorm_1.TypeOrmModule.forRootAsync({
                 imports: [config_1.ConfigModule], inject: [config_1.ConfigService], useFactory: async (config) => {
                     const dbType = config.get('DB_TYPE');
                     const dbHost = config.get('DB_HOST');
@@ -129,7 +257,18 @@ exports.AppModule = AppModule = AppModule_1 = __decorate([
                         throw new Error(`Failed to initialize database: ${error.message}`);
                     }
                 },
-            }), tenant_service_module_1.TenantServiceModule,],
+            }), tenant_service_module_1.TenantServiceModule,
+        ],
+        providers: [
+            {
+                provide: core_1.APP_GUARD,
+                useClass: jwt_auth_guard_1.JwtAuthGuard,
+            },
+            {
+                provide: core_1.APP_INTERCEPTOR,
+                useClass: transform_response_interceptor_1.TransformResponseInterceptor,
+            },
+        ],
     }),
     __metadata("design:paramtypes", [typeof (_a = typeof typeorm_2.DataSource !== "undefined" && typeorm_2.DataSource) === "function" ? _a : Object, typeof (_b = typeof config_1.ConfigService !== "undefined" && config_1.ConfigService) === "function" ? _b : Object, typeof (_c = typeof rbac_service_1.RbacService !== "undefined" && rbac_service_1.RbacService) === "function" ? _c : Object, typeof (_d = typeof super_admin_service_1.SuperAdminService !== "undefined" && super_admin_service_1.SuperAdminService) === "function" ? _d : Object, typeof (_e = typeof tenant_init_service_1.TenantInitService !== "undefined" && tenant_init_service_1.TenantInitService) === "function" ? _e : Object])
 ], AppModule);
@@ -167,7 +306,7 @@ var __decorate = (this && this.__decorate) || function (decorators, target, key,
 var __metadata = (this && this.__metadata) || function (k, v) {
     if (typeof Reflect === "object" && typeof Reflect.metadata === "function") return Reflect.metadata(k, v);
 };
-var _a, _b, _c, _d, _e, _f, _g;
+var _a, _b, _c, _d, _e, _f, _g, _h, _j;
 Object.defineProperty(exports, "__esModule", ({ value: true }));
 exports.Tenant = exports.SubscriptionPlan = exports.TenantStatus = void 0;
 const typeorm_1 = __webpack_require__(5);
@@ -221,9 +360,28 @@ let Tenant = class Tenant {
     maxStorageBytes;
     maxAttendeesPerEvent;
     logoUrl;
+    logoFilename;
+    logoOriginalName;
+    bannerUrl;
+    bannerFilename;
+    bannerOriginalName;
+    faviconUrl;
+    faviconFilename;
+    faviconOriginalName;
     primaryColor;
     secondaryColor;
-    faviconUrl;
+    theme;
+    phoneCountryCode;
+    nationalIdNumber;
+    dbSmtp;
+    aboutPage;
+    privacyPolicies;
+    faqs;
+    termsAndConditions;
+    socialFacebook;
+    socialTwitter;
+    socialInstagram;
+    socialYoutube;
     enabledFeatures;
     settings;
     notes;
@@ -377,6 +535,38 @@ __decorate([
     __metadata("design:type", String)
 ], Tenant.prototype, "logoUrl", void 0);
 __decorate([
+    (0, typeorm_1.Column)({ nullable: true, name: 'logo_filename' }),
+    __metadata("design:type", String)
+], Tenant.prototype, "logoFilename", void 0);
+__decorate([
+    (0, typeorm_1.Column)({ nullable: true, name: 'logo_original_name' }),
+    __metadata("design:type", String)
+], Tenant.prototype, "logoOriginalName", void 0);
+__decorate([
+    (0, typeorm_1.Column)({ nullable: true, name: 'banner_url' }),
+    __metadata("design:type", String)
+], Tenant.prototype, "bannerUrl", void 0);
+__decorate([
+    (0, typeorm_1.Column)({ nullable: true, name: 'banner_filename' }),
+    __metadata("design:type", String)
+], Tenant.prototype, "bannerFilename", void 0);
+__decorate([
+    (0, typeorm_1.Column)({ nullable: true, name: 'banner_original_name' }),
+    __metadata("design:type", String)
+], Tenant.prototype, "bannerOriginalName", void 0);
+__decorate([
+    (0, typeorm_1.Column)({ nullable: true, name: 'favicon_url' }),
+    __metadata("design:type", String)
+], Tenant.prototype, "faviconUrl", void 0);
+__decorate([
+    (0, typeorm_1.Column)({ nullable: true, name: 'favicon_filename' }),
+    __metadata("design:type", String)
+], Tenant.prototype, "faviconFilename", void 0);
+__decorate([
+    (0, typeorm_1.Column)({ nullable: true, name: 'favicon_original_name' }),
+    __metadata("design:type", String)
+], Tenant.prototype, "faviconOriginalName", void 0);
+__decorate([
     (0, typeorm_1.Column)({ nullable: true, name: 'primary_color' }),
     __metadata("design:type", String)
 ], Tenant.prototype, "primaryColor", void 0);
@@ -385,16 +575,60 @@ __decorate([
     __metadata("design:type", String)
 ], Tenant.prototype, "secondaryColor", void 0);
 __decorate([
-    (0, typeorm_1.Column)({ nullable: true, name: 'favicon_url' }),
+    (0, typeorm_1.Column)({ default: 'light', name: 'theme' }),
     __metadata("design:type", String)
-], Tenant.prototype, "faviconUrl", void 0);
+], Tenant.prototype, "theme", void 0);
+__decorate([
+    (0, typeorm_1.Column)({ nullable: true, name: 'phone_country_code' }),
+    __metadata("design:type", String)
+], Tenant.prototype, "phoneCountryCode", void 0);
+__decorate([
+    (0, typeorm_1.Column)({ nullable: true, name: 'national_id_number' }),
+    __metadata("design:type", String)
+], Tenant.prototype, "nationalIdNumber", void 0);
+__decorate([
+    (0, typeorm_1.Column)({ nullable: true, name: 'db_smtp' }),
+    __metadata("design:type", String)
+], Tenant.prototype, "dbSmtp", void 0);
+__decorate([
+    (0, typeorm_1.Column)({ type: 'jsonb', nullable: true, name: 'about_page' }),
+    __metadata("design:type", Object)
+], Tenant.prototype, "aboutPage", void 0);
+__decorate([
+    (0, typeorm_1.Column)({ type: 'jsonb', nullable: true, name: 'privacy_policies' }),
+    __metadata("design:type", typeof (_d = typeof Array !== "undefined" && Array) === "function" ? _d : Object)
+], Tenant.prototype, "privacyPolicies", void 0);
+__decorate([
+    (0, typeorm_1.Column)({ type: 'jsonb', nullable: true, name: 'faqs' }),
+    __metadata("design:type", typeof (_e = typeof Array !== "undefined" && Array) === "function" ? _e : Object)
+], Tenant.prototype, "faqs", void 0);
+__decorate([
+    (0, typeorm_1.Column)({ type: 'text', nullable: true, name: 'terms_and_conditions' }),
+    __metadata("design:type", String)
+], Tenant.prototype, "termsAndConditions", void 0);
+__decorate([
+    (0, typeorm_1.Column)({ nullable: true, name: 'social_facebook' }),
+    __metadata("design:type", String)
+], Tenant.prototype, "socialFacebook", void 0);
+__decorate([
+    (0, typeorm_1.Column)({ nullable: true, name: 'social_twitter' }),
+    __metadata("design:type", String)
+], Tenant.prototype, "socialTwitter", void 0);
+__decorate([
+    (0, typeorm_1.Column)({ nullable: true, name: 'social_instagram' }),
+    __metadata("design:type", String)
+], Tenant.prototype, "socialInstagram", void 0);
+__decorate([
+    (0, typeorm_1.Column)({ nullable: true, name: 'social_youtube' }),
+    __metadata("design:type", String)
+], Tenant.prototype, "socialYoutube", void 0);
 __decorate([
     (0, typeorm_1.Column)({ type: 'jsonb', nullable: true, name: 'enabled_features' }),
-    __metadata("design:type", typeof (_d = typeof Record !== "undefined" && Record) === "function" ? _d : Object)
+    __metadata("design:type", typeof (_f = typeof Record !== "undefined" && Record) === "function" ? _f : Object)
 ], Tenant.prototype, "enabledFeatures", void 0);
 __decorate([
     (0, typeorm_1.Column)({ type: 'jsonb', nullable: true, name: 'settings' }),
-    __metadata("design:type", typeof (_e = typeof Record !== "undefined" && Record) === "function" ? _e : Object)
+    __metadata("design:type", typeof (_g = typeof Record !== "undefined" && Record) === "function" ? _g : Object)
 ], Tenant.prototype, "settings", void 0);
 __decorate([
     (0, typeorm_1.Column)({ type: 'text', nullable: true, name: 'notes' }),
@@ -422,11 +656,11 @@ __decorate([
 ], Tenant.prototype, "updatedBy", void 0);
 __decorate([
     (0, typeorm_1.CreateDateColumn)({ name: 'created_at' }),
-    __metadata("design:type", typeof (_f = typeof Date !== "undefined" && Date) === "function" ? _f : Object)
+    __metadata("design:type", typeof (_h = typeof Date !== "undefined" && Date) === "function" ? _h : Object)
 ], Tenant.prototype, "createdAt", void 0);
 __decorate([
     (0, typeorm_1.UpdateDateColumn)({ name: 'updated_at' }),
-    __metadata("design:type", typeof (_g = typeof Date !== "undefined" && Date) === "function" ? _g : Object)
+    __metadata("design:type", typeof (_j = typeof Date !== "undefined" && Date) === "function" ? _j : Object)
 ], Tenant.prototype, "updatedAt", void 0);
 exports.Tenant = Tenant = __decorate([
     (0, typeorm_1.Entity)({ name: 'tenants', schema: 'admin' })
@@ -448,15 +682,19 @@ Object.defineProperty(exports, "__esModule", ({ value: true }));
 exports.TenantServiceModule = void 0;
 const common_1 = __webpack_require__(1);
 const typeorm_1 = __webpack_require__(4);
-const tenant_controller_1 = __webpack_require__(9);
+const jwt_1 = __webpack_require__(9);
+const config_1 = __webpack_require__(6);
+const tenant_controller_1 = __webpack_require__(10);
 const tenant_entity_1 = __webpack_require__(7);
-const tenant_service_1 = __webpack_require__(11);
-const tenant_connection_service_1 = __webpack_require__(20);
-const rbac_service_1 = __webpack_require__(21);
-const super_admin_service_1 = __webpack_require__(22);
-const tenant_init_service_1 = __webpack_require__(23);
-const tenant_database_init_service_1 = __webpack_require__(13);
-const commons_1 = __webpack_require__(24);
+const tenant_service_1 = __webpack_require__(13);
+const tenant_connection_service_1 = __webpack_require__(31);
+const rbac_service_1 = __webpack_require__(32);
+const super_admin_service_1 = __webpack_require__(33);
+const tenant_init_service_1 = __webpack_require__(34);
+const tenant_database_init_service_1 = __webpack_require__(15);
+const commons_1 = __webpack_require__(35);
+const super_admin_guard_1 = __webpack_require__(28);
+const file_upload_service_1 = __webpack_require__(18);
 let TenantServiceModule = class TenantServiceModule {
 };
 exports.TenantServiceModule = TenantServiceModule;
@@ -465,6 +703,14 @@ exports.TenantServiceModule = TenantServiceModule = __decorate([
         imports: [
             typeorm_1.TypeOrmModule.forFeature([tenant_entity_1.Tenant]),
             commons_1.CommonsModule,
+            jwt_1.JwtModule.registerAsync({
+                imports: [config_1.ConfigModule],
+                inject: [config_1.ConfigService],
+                useFactory: (config) => ({
+                    secret: config.get('JWT_SECRET') || 'your-secret-key',
+                    signOptions: { expiresIn: config.get('JWT_EXPIRES_IN') || '1h' },
+                }),
+            }),
         ],
         controllers: [tenant_controller_1.TenantController],
         providers: [
@@ -474,6 +720,8 @@ exports.TenantServiceModule = TenantServiceModule = __decorate([
             super_admin_service_1.SuperAdminService,
             tenant_init_service_1.TenantInitService,
             tenant_database_init_service_1.TenantDatabaseInitService,
+            super_admin_guard_1.SuperAdminGuard,
+            file_upload_service_1.FileUploadService,
         ],
         exports: [
             tenant_service_1.TenantService,
@@ -489,6 +737,12 @@ exports.TenantServiceModule = TenantServiceModule = __decorate([
 
 /***/ }),
 /* 9 */
+/***/ ((module) => {
+
+module.exports = require("@nestjs/jwt");
+
+/***/ }),
+/* 10 */
 /***/ (function(__unused_webpack_module, exports, __webpack_require__) {
 
 
@@ -504,24 +758,28 @@ var __metadata = (this && this.__metadata) || function (k, v) {
 var __param = (this && this.__param) || function (paramIndex, decorator) {
     return function (target, key) { decorator(target, key, paramIndex); }
 };
-var _a, _b, _c;
+var _a, _b, _c, _d;
 Object.defineProperty(exports, "__esModule", ({ value: true }));
 exports.TenantController = void 0;
 const common_1 = __webpack_require__(1);
-const swagger_1 = __webpack_require__(10);
-const tenant_service_1 = __webpack_require__(11);
-const create_tenant_dto_1 = __webpack_require__(16);
-const update_tenant_dto_1 = __webpack_require__(18);
+const swagger_1 = __webpack_require__(11);
+const platform_express_1 = __webpack_require__(12);
+const tenant_service_1 = __webpack_require__(13);
+const create_tenant_dto_1 = __webpack_require__(22);
+const update_tenant_dto_1 = __webpack_require__(25);
+const query_tenant_dto_1 = __webpack_require__(27);
+const super_admin_guard_1 = __webpack_require__(28);
+const jwt_auth_guard_1 = __webpack_require__(29);
 let TenantController = class TenantController {
     tenantService;
     constructor(tenantService) {
         this.tenantService = tenantService;
     }
-    create(createTenantDto) {
-        return this.tenantService.create(createTenantDto);
+    create(createTenantDto, files) {
+        return this.tenantService.create(createTenantDto, files);
     }
-    findAll() {
-        return this.tenantService.findAll();
+    findAll(queryDto) {
+        return this.tenantService.findAll(queryDto);
     }
     findOne(id) {
         return this.tenantService.findOne(id);
@@ -535,6 +793,9 @@ let TenantController = class TenantController {
     suspend(id) {
         return this.tenantService.suspend(id);
     }
+    inactivate(id) {
+        return this.tenantService.inactivate(id);
+    }
     activate(id) {
         return this.tenantService.activate(id);
     }
@@ -542,22 +803,37 @@ let TenantController = class TenantController {
 exports.TenantController = TenantController;
 __decorate([
     (0, common_1.Post)(),
-    (0, swagger_1.ApiOperation)({ summary: 'Create a new tenant' }),
+    (0, common_1.UseInterceptors)((0, platform_express_1.FileFieldsInterceptor)([
+        { name: 'logo', maxCount: 1 },
+        { name: 'banner', maxCount: 1 },
+        { name: 'favicon', maxCount: 1 },
+    ])),
+    (0, swagger_1.ApiConsumes)('multipart/form-data'),
+    (0, swagger_1.ApiOperation)({ summary: 'Create a new tenant with file uploads (logo, banner, favicon)' }),
     (0, swagger_1.ApiResponse)({ status: 201, description: 'Tenant created successfully' }),
     (0, swagger_1.ApiResponse)({ status: 400, description: 'Bad request' }),
     (0, swagger_1.ApiBearerAuth)(),
     __param(0, (0, common_1.Body)()),
+    __param(1, (0, common_1.UploadedFiles)()),
     __metadata("design:type", Function),
-    __metadata("design:paramtypes", [typeof (_b = typeof create_tenant_dto_1.CreateTenantDto !== "undefined" && create_tenant_dto_1.CreateTenantDto) === "function" ? _b : Object]),
+    __metadata("design:paramtypes", [typeof (_b = typeof create_tenant_dto_1.CreateTenantDto !== "undefined" && create_tenant_dto_1.CreateTenantDto) === "function" ? _b : Object, Object]),
     __metadata("design:returntype", void 0)
 ], TenantController.prototype, "create", null);
 __decorate([
     (0, common_1.Get)(),
-    (0, swagger_1.ApiOperation)({ summary: 'Get all tenants' }),
-    (0, swagger_1.ApiResponse)({ status: 200, description: 'List of tenants' }),
+    (0, swagger_1.ApiOperation)({ summary: 'Get all tenants with pagination, search, and filtering' }),
+    (0, swagger_1.ApiResponse)({ status: 200, description: 'Paginated list of tenants' }),
+    (0, swagger_1.ApiQuery)({ name: 'search', required: false, description: 'Search in name, email, or subdomain' }),
+    (0, swagger_1.ApiQuery)({ name: 'page', required: false, type: Number, description: 'Page number (default: 1)' }),
+    (0, swagger_1.ApiQuery)({ name: 'limit', required: false, type: Number, description: 'Items per page (default: 10, max: 100)' }),
+    (0, swagger_1.ApiQuery)({ name: 'sortBy', required: false, description: 'Sort field: name, subDomain, status, createdAt, updatedAt (default: name)' }),
+    (0, swagger_1.ApiQuery)({ name: 'sortOrder', required: false, enum: ['ASC', 'DESC'], description: 'Sort order (default: ASC)' }),
+    (0, swagger_1.ApiQuery)({ name: 'status', required: false, enum: ['ACTIVE', 'INACTIVE', 'SUSPENDED', 'TRIAL'], description: 'Filter by status' }),
+    (0, swagger_1.ApiQuery)({ name: 'industry', required: false, description: 'Filter by industry' }),
     (0, swagger_1.ApiBearerAuth)(),
+    __param(0, (0, common_1.Query)()),
     __metadata("design:type", Function),
-    __metadata("design:paramtypes", []),
+    __metadata("design:paramtypes", [typeof (_c = typeof query_tenant_dto_1.QueryTenantDto !== "undefined" && query_tenant_dto_1.QueryTenantDto) === "function" ? _c : Object]),
     __metadata("design:returntype", void 0)
 ], TenantController.prototype, "findAll", null);
 __decorate([
@@ -580,7 +856,7 @@ __decorate([
     __param(0, (0, common_1.Param)('id')),
     __param(1, (0, common_1.Body)()),
     __metadata("design:type", Function),
-    __metadata("design:paramtypes", [String, typeof (_c = typeof update_tenant_dto_1.UpdateTenantDto !== "undefined" && update_tenant_dto_1.UpdateTenantDto) === "function" ? _c : Object]),
+    __metadata("design:paramtypes", [String, typeof (_d = typeof update_tenant_dto_1.UpdateTenantDto !== "undefined" && update_tenant_dto_1.UpdateTenantDto) === "function" ? _d : Object]),
     __metadata("design:returntype", void 0)
 ], TenantController.prototype, "update", null);
 __decorate([
@@ -596,7 +872,7 @@ __decorate([
 ], TenantController.prototype, "remove", null);
 __decorate([
     (0, common_1.Post)(':id/suspend'),
-    (0, swagger_1.ApiOperation)({ summary: 'Suspend a tenant (set status to INACTIVE)' }),
+    (0, swagger_1.ApiOperation)({ summary: 'Suspend a tenant (set status to SUSPENDED)' }),
     (0, swagger_1.ApiResponse)({ status: 200, description: 'Tenant suspended successfully' }),
     (0, swagger_1.ApiResponse)({ status: 404, description: 'Tenant not found' }),
     (0, swagger_1.ApiResponse)({ status: 400, description: 'Tenant is already suspended' }),
@@ -606,6 +882,18 @@ __decorate([
     __metadata("design:paramtypes", [String]),
     __metadata("design:returntype", void 0)
 ], TenantController.prototype, "suspend", null);
+__decorate([
+    (0, common_1.Post)(':id/inactivate'),
+    (0, swagger_1.ApiOperation)({ summary: 'Inactivate a tenant (set status to INACTIVE)' }),
+    (0, swagger_1.ApiResponse)({ status: 200, description: 'Tenant inactivated successfully' }),
+    (0, swagger_1.ApiResponse)({ status: 404, description: 'Tenant not found' }),
+    (0, swagger_1.ApiResponse)({ status: 400, description: 'Tenant is already inactive' }),
+    (0, swagger_1.ApiBearerAuth)(),
+    __param(0, (0, common_1.Param)('id')),
+    __metadata("design:type", Function),
+    __metadata("design:paramtypes", [String]),
+    __metadata("design:returntype", void 0)
+], TenantController.prototype, "inactivate", null);
 __decorate([
     (0, common_1.Post)(':id/activate'),
     (0, swagger_1.ApiOperation)({ summary: 'Activate a tenant (set status to ACTIVE)' }),
@@ -625,19 +913,26 @@ exports.TenantController = TenantController = __decorate([
         description: 'Tenant ID (optional - defaults to Super Admin Tenant ID: 9923a60e-1049-412c-a67c-386157b63ed8)',
         required: false,
     }),
+    (0, common_1.UseGuards)(jwt_auth_guard_1.JwtAuthGuard, super_admin_guard_1.SuperAdminGuard),
     (0, common_1.Controller)('tenants'),
     __metadata("design:paramtypes", [typeof (_a = typeof tenant_service_1.TenantService !== "undefined" && tenant_service_1.TenantService) === "function" ? _a : Object])
 ], TenantController);
 
 
 /***/ }),
-/* 10 */
+/* 11 */
 /***/ ((module) => {
 
 module.exports = require("@nestjs/swagger");
 
 /***/ }),
-/* 11 */
+/* 12 */
+/***/ ((module) => {
+
+module.exports = require("@nestjs/platform-express");
+
+/***/ }),
+/* 13 */
 /***/ (function(__unused_webpack_module, exports, __webpack_require__) {
 
 
@@ -654,43 +949,103 @@ var __param = (this && this.__param) || function (paramIndex, decorator) {
     return function (target, key) { decorator(target, key, paramIndex); }
 };
 var TenantService_1;
-var _a, _b, _c, _d;
+var _a, _b, _c, _d, _e;
 Object.defineProperty(exports, "__esModule", ({ value: true }));
 exports.TenantService = void 0;
 const common_1 = __webpack_require__(1);
 const typeorm_1 = __webpack_require__(4);
 const typeorm_2 = __webpack_require__(5);
-const pg_1 = __webpack_require__(12);
+const pg_1 = __webpack_require__(14);
 const tenant_entity_1 = __webpack_require__(7);
 const config_1 = __webpack_require__(6);
-const tenant_database_init_service_1 = __webpack_require__(13);
-const email_service_1 = __webpack_require__(15);
+const tenant_database_init_service_1 = __webpack_require__(15);
+const email_service_1 = __webpack_require__(17);
+const file_upload_service_1 = __webpack_require__(18);
 let TenantService = TenantService_1 = class TenantService {
     tenantRepository;
     configService;
     tenantDatabaseInitService;
     emailService;
+    fileUploadService;
     logger = new common_1.Logger(TenantService_1.name);
-    constructor(tenantRepository, configService, tenantDatabaseInitService, emailService) {
+    constructor(tenantRepository, configService, tenantDatabaseInitService, emailService, fileUploadService) {
         this.tenantRepository = tenantRepository;
         this.configService = configService;
         this.tenantDatabaseInitService = tenantDatabaseInitService;
         this.emailService = emailService;
+        this.fileUploadService = fileUploadService;
     }
-    async create(createTenantDto, createdBy) {
+    async create(createTenantDto, files, createdBy) {
+        let dbName = '';
         try {
-            const existingTenant = await this.tenantRepository.findOne({
+            const existingTenantBySubdomain = await this.tenantRepository.findOne({
                 where: { subDomain: createTenantDto.subDomain },
             });
-            if (existingTenant) {
+            if (existingTenantBySubdomain) {
                 throw new common_1.BadRequestException(`Tenant with subdomain "${createTenantDto.subDomain}" already exists`);
             }
-            const dbName = createTenantDto.dbName || `tenant_${createTenantDto.subDomain.toLowerCase().replace(/[^a-z0-9]/g, '_')}_${Date.now()}`;
-            const tenantName = createTenantDto.name;
-            const dbUsername = `tenant_user_${dbName}`;
-            const dbPassword = this.generateSecurePassword();
-            await this.createTenantDatabase(dbName, dbUsername, dbPassword);
-            const tenant = this.tenantRepository.create({
+            const existingTenantByName = await this.tenantRepository.findOne({
+                where: { name: createTenantDto.name },
+            });
+            if (existingTenantByName) {
+                throw new common_1.BadRequestException(`Tenant with name "${createTenantDto.name}" already exists`);
+            }
+            if (createTenantDto.customDomain) {
+                const existingTenantByDomain = await this.tenantRepository.findOne({
+                    where: { customDomain: createTenantDto.customDomain },
+                });
+                if (existingTenantByDomain) {
+                    throw new common_1.BadRequestException(`Tenant with custom domain "${createTenantDto.customDomain}" already exists`);
+                }
+            }
+            const sanitizedName = createTenantDto.name
+                .toLowerCase()
+                .replace(/[^a-z0-9]/g, '_')
+                .replace(/_+/g, '_')
+                .replace(/^_|_$/g, '');
+            dbName = createTenantDto.dbName || `${sanitizedName}_database`;
+            const existingTenantByDbName = await this.tenantRepository.findOne({
+                where: { dbName },
+            });
+            if (existingTenantByDbName) {
+                throw new common_1.BadRequestException(`Database "${dbName}" is already in use by tenant "${existingTenantByDbName.name}"`);
+            }
+            const dbExists = await this.checkDatabaseExists(dbName);
+            if (dbExists) {
+                dbName = `${sanitizedName}_database_${Date.now()}`;
+                this.logger.warn(`⚠️  Database "${sanitizedName}_database" exists but is orphaned. Using "${dbName}" instead.`);
+                const existingTenantByNewDbName = await this.tenantRepository.findOne({
+                    where: { dbName },
+                });
+                if (existingTenantByNewDbName) {
+                    dbName = `${sanitizedName}_database_${Date.now()}_${Math.random().toString(36).substring(2, 9)}`;
+                }
+            }
+            const masterDbUsername = this.configService.get('DB_USERNAME') || 'postgres';
+            const masterDbPassword = this.configService.get('DB_PASSWORD') || 'abcd1234';
+            const dbUsername = createTenantDto.dbUsername || masterDbUsername;
+            const dbPassword = createTenantDto.dbPassword || masterDbPassword;
+            if (createTenantDto.dbUsername && createTenantDto.dbPassword) {
+                await this.createTenantDatabase(dbName, dbUsername, dbPassword);
+            }
+            else {
+                await this.createTenantDatabaseOnly(dbName);
+            }
+            let logoFileInfo = null;
+            let bannerFileInfo = null;
+            let faviconFileInfo = null;
+            if (files) {
+                if (files.logo && files.logo.length > 0) {
+                    logoFileInfo = await this.fileUploadService.saveFile(files.logo[0], 'logos');
+                }
+                if (files.banner && files.banner.length > 0) {
+                    bannerFileInfo = await this.fileUploadService.saveFile(files.banner[0], 'banners');
+                }
+                if (files.favicon && files.favicon.length > 0) {
+                    faviconFileInfo = await this.fileUploadService.saveFile(files.favicon[0], 'favicons');
+                }
+            }
+            const tenantData = {
                 name: createTenantDto.name,
                 subDomain: createTenantDto.subDomain,
                 customDomain: createTenantDto.customDomain,
@@ -698,7 +1053,7 @@ let TenantService = TenantService_1 = class TenantService {
                 dbUsername,
                 dbPassword,
                 schemas: 'admin,users,auth',
-                contactEmail: createTenantDto.contactEmail,
+                contactEmail: createTenantDto.email || createTenantDto.contactEmail,
                 contactPhone: createTenantDto.contactPhone,
                 address: createTenantDto.address,
                 city: createTenantDto.city,
@@ -724,17 +1079,37 @@ let TenantService = TenantService_1 = class TenantService {
                 maxEvents: createTenantDto.maxEvents || 100,
                 maxStorageBytes: createTenantDto.maxStorageBytes || 1073741824,
                 maxAttendeesPerEvent: createTenantDto.maxAttendeesPerEvent || 1000,
-                logoUrl: createTenantDto.logoUrl,
+                logoUrl: logoFileInfo ? (this.fileUploadService.getFileUrl(logoFileInfo.path) || undefined) : createTenantDto.logoUrl,
+                logoFilename: logoFileInfo?.filename,
+                logoOriginalName: logoFileInfo?.originalName,
+                bannerUrl: bannerFileInfo ? (this.fileUploadService.getFileUrl(bannerFileInfo.path) || undefined) : createTenantDto.bannerUrl,
+                bannerFilename: bannerFileInfo?.filename,
+                bannerOriginalName: bannerFileInfo?.originalName,
+                faviconUrl: faviconFileInfo ? (this.fileUploadService.getFileUrl(faviconFileInfo.path) || undefined) : createTenantDto.faviconUrl,
+                faviconFilename: faviconFileInfo?.filename,
+                faviconOriginalName: faviconFileInfo?.originalName,
                 primaryColor: createTenantDto.primaryColor,
                 secondaryColor: createTenantDto.secondaryColor,
-                faviconUrl: createTenantDto.faviconUrl,
+                theme: createTenantDto.theme || 'light',
+                phoneCountryCode: createTenantDto.phoneCountryCode,
+                nationalIdNumber: createTenantDto.nationalIdNumber,
+                dbSmtp: createTenantDto.dbSmtp,
+                aboutPage: createTenantDto.aboutPage,
+                privacyPolicies: createTenantDto.privacyPolicies,
+                faqs: createTenantDto.faqs,
+                termsAndConditions: createTenantDto.termsAndConditions,
+                socialFacebook: createTenantDto.socialFacebook,
+                socialTwitter: createTenantDto.socialTwitter,
+                socialInstagram: createTenantDto.socialInstagram,
+                socialYoutube: createTenantDto.socialYoutube,
                 enabledFeatures: createTenantDto.enabledFeatures,
                 settings: createTenantDto.settings,
                 notes: createTenantDto.notes,
                 tags: createTenantDto.tags,
-                status: tenant_entity_1.TenantStatus.ACTIVE,
+                status: createTenantDto.status ? (createTenantDto.status === 'ACTIVE' ? tenant_entity_1.TenantStatus.ACTIVE : tenant_entity_1.TenantStatus.INACTIVE) : tenant_entity_1.TenantStatus.ACTIVE,
                 createdBy,
-            });
+            };
+            const tenant = this.tenantRepository.create(tenantData);
             const savedTenant = await this.tenantRepository.save(tenant);
             this.logger.log(`✅ Tenant metadata saved: ${savedTenant.id}`);
             await this.tenantDatabaseInitService.initializeTenantDatabase(savedTenant.id, dbName, dbUsername, dbPassword, {
@@ -752,6 +1127,24 @@ let TenantService = TenantService_1 = class TenantService {
         }
         catch (error) {
             this.logger.error(`❌ Failed to create tenant: ${error.message}`, error.stack);
+            if (error.code === '23505') {
+                const errorMessage = error.message || '';
+                if (errorMessage.includes('sub_domain') || errorMessage.includes('subDomain')) {
+                    throw new common_1.BadRequestException(`Tenant with subdomain "${createTenantDto.subDomain}" already exists`);
+                }
+                else if (errorMessage.includes('name')) {
+                    throw new common_1.BadRequestException(`Tenant with name "${createTenantDto.name}" already exists`);
+                }
+                else if (errorMessage.includes('db_name') || errorMessage.includes('dbName')) {
+                    throw new common_1.BadRequestException(`Database "${dbName}" is already in use by another tenant`);
+                }
+                else if (errorMessage.includes('custom_domain') || errorMessage.includes('customDomain')) {
+                    throw new common_1.BadRequestException(`Tenant with custom domain "${createTenantDto.customDomain}" already exists`);
+                }
+                else {
+                    throw new common_1.BadRequestException(`A tenant with the same information already exists. Please check subdomain, name, or database name.`);
+                }
+            }
             if (error instanceof common_1.BadRequestException) {
                 throw error;
             }
@@ -767,13 +1160,66 @@ let TenantService = TenantService_1 = class TenantService {
         }
         return password;
     }
-    findAll(includeDeleted = false) {
-        if (includeDeleted) {
-            return this.tenantRepository.find();
+    mapStatusForDisplay(status) {
+        switch (status) {
+            case tenant_entity_1.TenantStatus.ACTIVE:
+                return 'Active';
+            case tenant_entity_1.TenantStatus.SUSPENDED:
+            case tenant_entity_1.TenantStatus.INACTIVE:
+                return 'Banned';
+            case tenant_entity_1.TenantStatus.TRIAL:
+                return 'Trial';
+            default:
+                return status;
         }
-        return this.tenantRepository.find({
-            where: { isDeleted: false },
-        });
+    }
+    async findAll(queryDto, includeDeleted = false) {
+        try {
+            const { search, page = 1, limit = 10, sortBy = 'name', sortOrder = 'ASC', status, industry } = queryDto || {};
+            const skip = (page - 1) * limit;
+            const queryBuilder = this.tenantRepository.createQueryBuilder('tenant');
+            if (!includeDeleted) {
+                queryBuilder.where('tenant.isDeleted = :isDeleted', { isDeleted: false });
+            }
+            if (search) {
+                queryBuilder.andWhere('(tenant.name ILIKE :search OR tenant.contactEmail ILIKE :search OR tenant.subDomain ILIKE :search)', { search: `%${search}%` });
+            }
+            if (status) {
+                queryBuilder.andWhere('tenant.status = :status', { status });
+            }
+            if (industry) {
+                queryBuilder.andWhere('tenant.industry = :industry', { industry });
+            }
+            const validSortFields = ['name', 'subDomain', 'status', 'createdAt', 'updatedAt'];
+            const sortField = validSortFields.includes(sortBy) ? sortBy : 'name';
+            queryBuilder.orderBy(`tenant.${sortField}`, sortOrder);
+            const total = await queryBuilder.getCount();
+            queryBuilder.skip(skip).take(limit);
+            const tenants = await queryBuilder.getMany();
+            const data = tenants.map(tenant => ({
+                id: tenant.id,
+                name: tenant.name,
+                email: tenant.contactEmail || '',
+                category: tenant.industry || 'Event Organizer/Host',
+                subDomain: tenant.subDomain,
+                status: this.mapStatusForDisplay(tenant.status),
+                createdAt: tenant.createdAt,
+                updatedAt: tenant.updatedAt,
+            }));
+            return {
+                data,
+                meta: {
+                    total,
+                    page,
+                    limit,
+                    totalPages: Math.ceil(total / limit),
+                },
+            };
+        }
+        catch (error) {
+            this.logger.error(`❌ Failed to retrieve tenants: ${error.message}`, error.stack);
+            throw new common_1.BadRequestException(`Failed to retrieve tenants: ${error.message}`);
+        }
     }
     async findOne(id, includeDeleted = false) {
         const where = { id };
@@ -783,26 +1229,105 @@ let TenantService = TenantService_1 = class TenantService {
         const tenant = await this.tenantRepository.findOne({ where });
         if (!tenant)
             throw new common_1.NotFoundException(`Tenant ${id} not found`);
-        const { dbPassword: _, ...safeTenant } = tenant;
-        return safeTenant;
+        const fullPhoneNumber = tenant.phoneCountryCode
+            ? `${tenant.phoneCountryCode} ${tenant.contactPhone || ''}`.trim()
+            : tenant.contactPhone || '';
+        const addressParts = [
+            tenant.address,
+            tenant.city,
+            tenant.state,
+            tenant.postalCode,
+            tenant.country
+        ].filter(Boolean);
+        const fullAddress = addressParts.length > 0 ? addressParts.join(', ') : tenant.address || '';
+        const profileStatus = this.mapStatusForDisplay(tenant.status);
+        const numberOfEventsConducted = 0;
+        const ticketsSold = 0;
+        const paymentMethod = tenant.subscriptionPlan || 'Not Set';
+        return {
+            id: tenant.id,
+            name: tenant.name,
+            profilePicture: tenant.logoUrl || null,
+            email: tenant.contactEmail || '',
+            phoneNumber: fullPhoneNumber,
+            address: fullAddress,
+            profileStatus: profileStatus,
+            numberOfEventsConducted: numberOfEventsConducted,
+            ticketsSold: ticketsSold,
+            paymentMethod: paymentMethod,
+            subDomain: tenant.subDomain,
+            customDomain: tenant.customDomain,
+            industry: tenant.industry || 'Event Organizer/Host',
+            companyName: tenant.companyName,
+            website: tenant.website,
+            registrationNumber: tenant.registrationNumber,
+            taxId: tenant.taxId,
+            nationalIdNumber: tenant.nationalIdNumber,
+            subscriptionPlan: tenant.subscriptionPlan,
+            subscriptionStartDate: tenant.subscriptionStartDate,
+            subscriptionEndDate: tenant.subscriptionEndDate,
+            trialEndDate: tenant.trialEndDate,
+            billingEmail: tenant.billingEmail,
+            timezone: tenant.timezone,
+            locale: tenant.locale,
+            currency: tenant.currency,
+            dateFormat: tenant.dateFormat,
+            timeFormat: tenant.timeFormat,
+            theme: tenant.theme,
+            logoUrl: tenant.logoUrl,
+            bannerUrl: tenant.bannerUrl,
+            primaryColor: tenant.primaryColor,
+            secondaryColor: tenant.secondaryColor,
+            faviconUrl: tenant.faviconUrl,
+            maxUsers: tenant.maxUsers,
+            maxEvents: tenant.maxEvents,
+            maxStorageBytes: tenant.maxStorageBytes,
+            maxAttendeesPerEvent: tenant.maxAttendeesPerEvent,
+            aboutPage: tenant.aboutPage,
+            privacyPolicies: tenant.privacyPolicies,
+            faqs: tenant.faqs,
+            termsAndConditions: tenant.termsAndConditions,
+            socialFacebook: tenant.socialFacebook,
+            socialTwitter: tenant.socialTwitter,
+            socialInstagram: tenant.socialInstagram,
+            socialYoutube: tenant.socialYoutube,
+            notes: tenant.notes,
+            tags: tenant.tags,
+            enabledFeatures: tenant.enabledFeatures,
+            settings: tenant.settings,
+            createdAt: tenant.createdAt,
+            updatedAt: tenant.updatedAt,
+            createdBy: tenant.createdBy,
+            updatedBy: tenant.updatedBy,
+        };
     }
     async update(id, updateTenantDto, updatedBy) {
-        const tenant = await this.findOne(id, false);
+        const where = { id, isDeleted: false };
+        const tenant = await this.tenantRepository.findOne({ where });
+        if (!tenant)
+            throw new common_1.NotFoundException(`Tenant ${id} not found`);
         Object.assign(tenant, updateTenantDto, { updatedBy });
         const updatedTenant = await this.tenantRepository.save(tenant);
-        const { dbPassword: _, ...safeTenant } = updatedTenant;
-        return safeTenant;
+        return this.findOne(id, false);
     }
     async remove(id, deletedBy) {
         const tenant = await this.tenantRepository.findOne({ where: { id, isDeleted: false } });
         if (!tenant)
             throw new common_1.NotFoundException(`Tenant ${id} not found`);
         tenant.isDeleted = true;
+        tenant.status = tenant_entity_1.TenantStatus.INACTIVE;
         tenant.updatedBy = deletedBy;
-        const deletedTenant = await this.tenantRepository.save(tenant);
+        await this.tenantRepository.save(tenant);
         this.logger.log(`✅ Tenant ${id} marked as deleted (soft delete)`);
-        const { dbPassword: _, ...safeTenant } = deletedTenant;
-        return safeTenant;
+        return {
+            message: `Tenant has been deleted successfully`,
+            data: {
+                id: tenant.id,
+                name: tenant.name,
+                isDeleted: true,
+                status: 'INACTIVE',
+            },
+        };
     }
     async hardDelete(id) {
         const tenant = await this.tenantRepository.findOne({ where: { id } });
@@ -826,30 +1351,45 @@ let TenantService = TenantService_1 = class TenantService {
         if (!tenant) {
             throw new common_1.NotFoundException(`Tenant with ID ${id} not found`);
         }
-        if (tenant.status === tenant_entity_1.TenantStatus.INACTIVE || tenant.status === tenant_entity_1.TenantStatus.SUSPENDED) {
+        if (tenant.status === tenant_entity_1.TenantStatus.SUSPENDED) {
             throw new common_1.BadRequestException(`Tenant ${id} is already suspended`);
+        }
+        tenant.status = tenant_entity_1.TenantStatus.SUSPENDED;
+        tenant.updatedBy = updatedBy;
+        await this.tenantRepository.save(tenant);
+        this.logger.log(`✅ Tenant ${id} suspended successfully`);
+        return this.findOne(id, false);
+    }
+    async inactivate(id, updatedBy) {
+        const tenant = await this.tenantRepository.findOne({ where: { id, isDeleted: false } });
+        if (!tenant) {
+            throw new common_1.NotFoundException(`Tenant with ID ${id} not found`);
+        }
+        if (tenant.status === tenant_entity_1.TenantStatus.INACTIVE) {
+            throw new common_1.BadRequestException(`Tenant ${id} is already inactive`);
         }
         tenant.status = tenant_entity_1.TenantStatus.INACTIVE;
         tenant.updatedBy = updatedBy;
-        const updatedTenant = await this.tenantRepository.save(tenant);
-        this.logger.log(`✅ Tenant ${id} suspended successfully`);
-        const { dbPassword: _, ...safeTenant } = updatedTenant;
-        return safeTenant;
+        await this.tenantRepository.save(tenant);
+        this.logger.log(`✅ Tenant ${id} inactivated successfully`);
+        return this.findOne(id, false);
     }
     async activate(id, updatedBy) {
         const tenant = await this.tenantRepository.findOne({ where: { id, isDeleted: false } });
         if (!tenant) {
             throw new common_1.NotFoundException(`Tenant with ID ${id} not found`);
         }
+        if (tenant.isDeleted) {
+            throw new common_1.BadRequestException('Cannot activate a deleted tenant. Restore first.');
+        }
         if (tenant.status === tenant_entity_1.TenantStatus.ACTIVE) {
             throw new common_1.BadRequestException(`Tenant ${id} is already active`);
         }
         tenant.status = tenant_entity_1.TenantStatus.ACTIVE;
         tenant.updatedBy = updatedBy;
-        const updatedTenant = await this.tenantRepository.save(tenant);
+        await this.tenantRepository.save(tenant);
         this.logger.log(`✅ Tenant ${id} activated successfully`);
-        const { dbPassword: _, ...safeTenant } = updatedTenant;
-        return safeTenant;
+        return this.findOne(id, false);
     }
     async createTenantDatabase(dbName, dbUsername, dbPassword) {
         const client = new pg_1.Client({
@@ -873,7 +1413,8 @@ let TenantService = TenantService_1 = class TenantService {
                 this.logger.log(`ℹ️  User "${dbUsername}" already exists, granting privileges`);
             }
             else {
-                await client.query(`CREATE USER "${dbUsername}" WITH PASSWORD $1`, [dbPassword]);
+                const escapedPassword = dbPassword.replace(/'/g, "''");
+                await client.query(`CREATE USER "${dbUsername}" WITH PASSWORD '${escapedPassword}'`);
                 this.logger.log(`✅ User "${dbUsername}" created`);
             }
             await client.query(`GRANT ALL PRIVILEGES ON DATABASE "${dbName}" TO "${dbUsername}"`);
@@ -897,23 +1438,66 @@ let TenantService = TenantService_1 = class TenantService {
             throw error;
         }
     }
+    async checkDatabaseExists(dbName) {
+        const client = new pg_1.Client({
+            host: this.configService.get('DB_HOST'),
+            port: parseInt(this.configService.get('DB_PORT')),
+            user: this.configService.get('DB_USERNAME'),
+            password: this.configService.get('DB_PASSWORD'),
+            database: 'postgres',
+        });
+        try {
+            await client.connect();
+            const result = await client.query(`SELECT 1 FROM pg_database WHERE datname = $1`, [dbName]);
+            await client.end();
+            return result.rows.length > 0;
+        }
+        catch (error) {
+            await client.end().catch(() => { });
+            return false;
+        }
+    }
+    async createTenantDatabaseOnly(dbName) {
+        const client = new pg_1.Client({
+            host: this.configService.get('DB_HOST'),
+            port: parseInt(this.configService.get('DB_PORT')),
+            user: this.configService.get('DB_USERNAME'),
+            password: this.configService.get('DB_PASSWORD'),
+            database: 'postgres',
+        });
+        try {
+            await client.connect();
+            this.logger.log(`📌 Creating tenant database (using master DB credentials): ${dbName}`);
+            const dbCheck = await client.query(`SELECT 1 FROM pg_database WHERE datname = $1`, [dbName]);
+            if (dbCheck.rows.length > 0) {
+                throw new common_1.BadRequestException(`Database "${dbName}" already exists`);
+            }
+            await client.query(`CREATE DATABASE "${dbName}"`);
+            this.logger.log(`✅ Database "${dbName}" created (using master DB credentials)`);
+            await client.end();
+        }
+        catch (error) {
+            this.logger.error(`❌ Failed to create tenant database: ${error.message}`);
+            throw error;
+        }
+    }
 };
 exports.TenantService = TenantService;
 exports.TenantService = TenantService = TenantService_1 = __decorate([
     (0, common_1.Injectable)(),
     __param(0, (0, typeorm_1.InjectRepository)(tenant_entity_1.Tenant)),
-    __metadata("design:paramtypes", [typeof (_a = typeof typeorm_2.Repository !== "undefined" && typeorm_2.Repository) === "function" ? _a : Object, typeof (_b = typeof config_1.ConfigService !== "undefined" && config_1.ConfigService) === "function" ? _b : Object, typeof (_c = typeof tenant_database_init_service_1.TenantDatabaseInitService !== "undefined" && tenant_database_init_service_1.TenantDatabaseInitService) === "function" ? _c : Object, typeof (_d = typeof email_service_1.EmailService !== "undefined" && email_service_1.EmailService) === "function" ? _d : Object])
+    __metadata("design:paramtypes", [typeof (_a = typeof typeorm_2.Repository !== "undefined" && typeorm_2.Repository) === "function" ? _a : Object, typeof (_b = typeof config_1.ConfigService !== "undefined" && config_1.ConfigService) === "function" ? _b : Object, typeof (_c = typeof tenant_database_init_service_1.TenantDatabaseInitService !== "undefined" && tenant_database_init_service_1.TenantDatabaseInitService) === "function" ? _c : Object, typeof (_d = typeof email_service_1.EmailService !== "undefined" && email_service_1.EmailService) === "function" ? _d : Object, typeof (_e = typeof file_upload_service_1.FileUploadService !== "undefined" && file_upload_service_1.FileUploadService) === "function" ? _e : Object])
 ], TenantService);
 
 
 /***/ }),
-/* 12 */
+/* 14 */
 /***/ ((module) => {
 
 module.exports = require("pg");
 
 /***/ }),
-/* 13 */
+/* 15 */
 /***/ (function(__unused_webpack_module, exports, __webpack_require__) {
 
 
@@ -966,7 +1550,7 @@ exports.TenantDatabaseInitService = void 0;
 const common_1 = __webpack_require__(1);
 const typeorm_1 = __webpack_require__(5);
 const config_1 = __webpack_require__(6);
-const bcrypt = __importStar(__webpack_require__(14));
+const bcrypt = __importStar(__webpack_require__(16));
 let TenantDatabaseInitService = TenantDatabaseInitService_1 = class TenantDatabaseInitService {
     configService;
     logger = new common_1.Logger(TenantDatabaseInitService_1.name);
@@ -1277,13 +1861,13 @@ exports.TenantDatabaseInitService = TenantDatabaseInitService = TenantDatabaseIn
 
 
 /***/ }),
-/* 14 */
+/* 16 */
 /***/ ((module) => {
 
 module.exports = require("bcrypt");
 
 /***/ }),
-/* 15 */
+/* 17 */
 /***/ (function(__unused_webpack_module, exports, __webpack_require__) {
 
 
@@ -1451,7 +2035,152 @@ exports.EmailService = EmailService = EmailService_1 = __decorate([
 
 
 /***/ }),
-/* 16 */
+/* 18 */
+/***/ (function(__unused_webpack_module, exports, __webpack_require__) {
+
+
+var __createBinding = (this && this.__createBinding) || (Object.create ? (function(o, m, k, k2) {
+    if (k2 === undefined) k2 = k;
+    var desc = Object.getOwnPropertyDescriptor(m, k);
+    if (!desc || ("get" in desc ? !m.__esModule : desc.writable || desc.configurable)) {
+      desc = { enumerable: true, get: function() { return m[k]; } };
+    }
+    Object.defineProperty(o, k2, desc);
+}) : (function(o, m, k, k2) {
+    if (k2 === undefined) k2 = k;
+    o[k2] = m[k];
+}));
+var __setModuleDefault = (this && this.__setModuleDefault) || (Object.create ? (function(o, v) {
+    Object.defineProperty(o, "default", { enumerable: true, value: v });
+}) : function(o, v) {
+    o["default"] = v;
+});
+var __decorate = (this && this.__decorate) || function (decorators, target, key, desc) {
+    var c = arguments.length, r = c < 3 ? target : desc === null ? desc = Object.getOwnPropertyDescriptor(target, key) : desc, d;
+    if (typeof Reflect === "object" && typeof Reflect.decorate === "function") r = Reflect.decorate(decorators, target, key, desc);
+    else for (var i = decorators.length - 1; i >= 0; i--) if (d = decorators[i]) r = (c < 3 ? d(r) : c > 3 ? d(target, key, r) : d(target, key)) || r;
+    return c > 3 && r && Object.defineProperty(target, key, r), r;
+};
+var __importStar = (this && this.__importStar) || (function () {
+    var ownKeys = function(o) {
+        ownKeys = Object.getOwnPropertyNames || function (o) {
+            var ar = [];
+            for (var k in o) if (Object.prototype.hasOwnProperty.call(o, k)) ar[ar.length] = k;
+            return ar;
+        };
+        return ownKeys(o);
+    };
+    return function (mod) {
+        if (mod && mod.__esModule) return mod;
+        var result = {};
+        if (mod != null) for (var k = ownKeys(mod), i = 0; i < k.length; i++) if (k[i] !== "default") __createBinding(result, mod, k[i]);
+        __setModuleDefault(result, mod);
+        return result;
+    };
+})();
+var __metadata = (this && this.__metadata) || function (k, v) {
+    if (typeof Reflect === "object" && typeof Reflect.metadata === "function") return Reflect.metadata(k, v);
+};
+var FileUploadService_1;
+var _a;
+Object.defineProperty(exports, "__esModule", ({ value: true }));
+exports.FileUploadService = void 0;
+const common_1 = __webpack_require__(1);
+const config_1 = __webpack_require__(6);
+const fs = __importStar(__webpack_require__(19));
+const path = __importStar(__webpack_require__(20));
+const uuid_1 = __webpack_require__(21);
+let FileUploadService = FileUploadService_1 = class FileUploadService {
+    configService;
+    logger = new common_1.Logger(FileUploadService_1.name);
+    uploadDir;
+    constructor(configService) {
+        this.configService = configService;
+        this.uploadDir = this.configService.get('UPLOAD_DIR') ||
+            path.join(process.cwd(), 'uploads', 'tenants');
+        this.ensureUploadDirectory();
+    }
+    ensureUploadDirectory() {
+        if (!fs.existsSync(this.uploadDir)) {
+            fs.mkdirSync(this.uploadDir, { recursive: true });
+            this.logger.log(`✅ Created upload directory: ${this.uploadDir}`);
+        }
+    }
+    async saveFile(file, subfolder) {
+        try {
+            const targetDir = subfolder
+                ? path.join(this.uploadDir, subfolder)
+                : this.uploadDir;
+            if (!fs.existsSync(targetDir)) {
+                fs.mkdirSync(targetDir, { recursive: true });
+            }
+            const fileExtension = path.extname(file.originalname);
+            const uniqueFilename = `${(0, uuid_1.v4)()}${fileExtension}`;
+            const filePath = path.join(targetDir, uniqueFilename);
+            fs.writeFileSync(filePath, file.buffer);
+            const relativePath = path.relative(process.cwd(), filePath).replace(/\\/g, '/');
+            this.logger.log(`✅ File saved: ${relativePath}`);
+            return {
+                path: relativePath,
+                filename: uniqueFilename,
+                originalName: file.originalname,
+                mimetype: file.mimetype,
+                size: file.size,
+            };
+        }
+        catch (error) {
+            this.logger.error(`❌ Failed to save file: ${error.message}`, error.stack);
+            throw new Error(`Failed to save file: ${error.message}`);
+        }
+    }
+    async deleteFile(filePath) {
+        try {
+            const fullPath = path.isAbsolute(filePath)
+                ? filePath
+                : path.join(process.cwd(), filePath);
+            if (fs.existsSync(fullPath)) {
+                fs.unlinkSync(fullPath);
+                this.logger.log(`✅ File deleted: ${filePath}`);
+            }
+        }
+        catch (error) {
+            this.logger.error(`❌ Failed to delete file: ${error.message}`);
+        }
+    }
+    getFileUrl(filePath) {
+        if (!filePath)
+            return null;
+        const baseUrl = this.configService.get('FILE_SERVER_URL') || '';
+        return baseUrl ? `${baseUrl}/${filePath}` : `/${filePath}`;
+    }
+};
+exports.FileUploadService = FileUploadService;
+exports.FileUploadService = FileUploadService = FileUploadService_1 = __decorate([
+    (0, common_1.Injectable)(),
+    __metadata("design:paramtypes", [typeof (_a = typeof config_1.ConfigService !== "undefined" && config_1.ConfigService) === "function" ? _a : Object])
+], FileUploadService);
+
+
+/***/ }),
+/* 19 */
+/***/ ((module) => {
+
+module.exports = require("fs");
+
+/***/ }),
+/* 20 */
+/***/ ((module) => {
+
+module.exports = require("path");
+
+/***/ }),
+/* 21 */
+/***/ ((module) => {
+
+module.exports = require("uuid");
+
+/***/ }),
+/* 22 */
 /***/ (function(__unused_webpack_module, exports, __webpack_require__) {
 
 
@@ -1466,21 +2195,62 @@ var __metadata = (this && this.__metadata) || function (k, v) {
 };
 var _a, _b, _c;
 Object.defineProperty(exports, "__esModule", ({ value: true }));
-exports.CreateTenantDto = void 0;
-const class_validator_1 = __webpack_require__(17);
+exports.CreateTenantDto = exports.FaqDto = exports.PrivacyPolicyDto = void 0;
+const class_validator_1 = __webpack_require__(23);
+const class_transformer_1 = __webpack_require__(24);
 const tenant_entity_1 = __webpack_require__(7);
+class PrivacyPolicyDto {
+    title;
+    description;
+}
+exports.PrivacyPolicyDto = PrivacyPolicyDto;
+__decorate([
+    (0, class_validator_1.IsNotEmpty)(),
+    (0, class_validator_1.IsString)(),
+    __metadata("design:type", String)
+], PrivacyPolicyDto.prototype, "title", void 0);
+__decorate([
+    (0, class_validator_1.IsNotEmpty)(),
+    (0, class_validator_1.IsString)(),
+    __metadata("design:type", String)
+], PrivacyPolicyDto.prototype, "description", void 0);
+class FaqDto {
+    question;
+    answer;
+}
+exports.FaqDto = FaqDto;
+__decorate([
+    (0, class_validator_1.IsNotEmpty)(),
+    (0, class_validator_1.IsString)(),
+    __metadata("design:type", String)
+], FaqDto.prototype, "question", void 0);
+__decorate([
+    (0, class_validator_1.IsNotEmpty)(),
+    (0, class_validator_1.IsString)(),
+    __metadata("design:type", String)
+], FaqDto.prototype, "answer", void 0);
 class CreateTenantDto {
     name;
+    email;
     dbName;
     subDomain;
     customDomain;
+    logoUrl;
+    bannerUrl;
+    dbUsername;
+    dbPassword;
+    dbSmtp;
+    status;
+    theme;
     contactEmail;
     contactPhone;
+    phoneCountryCode;
     address;
     city;
     state;
     country;
     postalCode;
+    nationalIdNumber;
     companyName;
     registrationNumber;
     taxId;
@@ -1500,10 +2270,17 @@ class CreateTenantDto {
     maxEvents;
     maxStorageBytes;
     maxAttendeesPerEvent;
-    logoUrl;
     primaryColor;
     secondaryColor;
     faviconUrl;
+    aboutPage;
+    privacyPolicies;
+    faqs;
+    termsAndConditions;
+    socialFacebook;
+    socialTwitter;
+    socialInstagram;
+    socialYoutube;
     enabledFeatures;
     settings;
     notes;
@@ -1523,6 +2300,11 @@ __decorate([
     __metadata("design:type", String)
 ], CreateTenantDto.prototype, "name", void 0);
 __decorate([
+    (0, class_validator_1.IsNotEmpty)(),
+    (0, class_validator_1.IsEmail)(),
+    __metadata("design:type", String)
+], CreateTenantDto.prototype, "email", void 0);
+__decorate([
     (0, class_validator_1.IsOptional)(),
     (0, class_validator_1.IsString)(),
     __metadata("design:type", String)
@@ -1540,6 +2322,41 @@ __decorate([
 ], CreateTenantDto.prototype, "customDomain", void 0);
 __decorate([
     (0, class_validator_1.IsOptional)(),
+    (0, class_validator_1.IsString)(),
+    __metadata("design:type", String)
+], CreateTenantDto.prototype, "logoUrl", void 0);
+__decorate([
+    (0, class_validator_1.IsOptional)(),
+    (0, class_validator_1.IsString)(),
+    __metadata("design:type", String)
+], CreateTenantDto.prototype, "bannerUrl", void 0);
+__decorate([
+    (0, class_validator_1.IsOptional)(),
+    (0, class_validator_1.IsString)(),
+    __metadata("design:type", String)
+], CreateTenantDto.prototype, "dbUsername", void 0);
+__decorate([
+    (0, class_validator_1.IsOptional)(),
+    (0, class_validator_1.IsString)(),
+    __metadata("design:type", String)
+], CreateTenantDto.prototype, "dbPassword", void 0);
+__decorate([
+    (0, class_validator_1.IsOptional)(),
+    (0, class_validator_1.IsString)(),
+    __metadata("design:type", String)
+], CreateTenantDto.prototype, "dbSmtp", void 0);
+__decorate([
+    (0, class_validator_1.IsOptional)(),
+    (0, class_validator_1.IsEnum)(['ACTIVE', 'INACTIVE']),
+    __metadata("design:type", String)
+], CreateTenantDto.prototype, "status", void 0);
+__decorate([
+    (0, class_validator_1.IsOptional)(),
+    (0, class_validator_1.IsEnum)(['light', 'dark']),
+    __metadata("design:type", String)
+], CreateTenantDto.prototype, "theme", void 0);
+__decorate([
+    (0, class_validator_1.IsOptional)(),
     (0, class_validator_1.IsEmail)(),
     __metadata("design:type", String)
 ], CreateTenantDto.prototype, "contactEmail", void 0);
@@ -1548,6 +2365,11 @@ __decorate([
     (0, class_validator_1.IsString)(),
     __metadata("design:type", String)
 ], CreateTenantDto.prototype, "contactPhone", void 0);
+__decorate([
+    (0, class_validator_1.IsOptional)(),
+    (0, class_validator_1.IsString)(),
+    __metadata("design:type", String)
+], CreateTenantDto.prototype, "phoneCountryCode", void 0);
 __decorate([
     (0, class_validator_1.IsOptional)(),
     (0, class_validator_1.IsString)(),
@@ -1573,6 +2395,11 @@ __decorate([
     (0, class_validator_1.IsString)(),
     __metadata("design:type", String)
 ], CreateTenantDto.prototype, "postalCode", void 0);
+__decorate([
+    (0, class_validator_1.IsOptional)(),
+    (0, class_validator_1.IsString)(),
+    __metadata("design:type", String)
+], CreateTenantDto.prototype, "nationalIdNumber", void 0);
 __decorate([
     (0, class_validator_1.IsOptional)(),
     (0, class_validator_1.IsString)(),
@@ -1674,11 +2501,6 @@ __decorate([
 ], CreateTenantDto.prototype, "maxAttendeesPerEvent", void 0);
 __decorate([
     (0, class_validator_1.IsOptional)(),
-    (0, class_validator_1.IsUrl)(),
-    __metadata("design:type", String)
-], CreateTenantDto.prototype, "logoUrl", void 0);
-__decorate([
-    (0, class_validator_1.IsOptional)(),
     (0, class_validator_1.IsString)(),
     (0, class_validator_1.Matches)(/^#[0-9A-Fa-f]{6}$/, { message: 'Primary color must be a valid hex color (e.g., #FF5733)' }),
     __metadata("design:type", String)
@@ -1691,9 +2513,53 @@ __decorate([
 ], CreateTenantDto.prototype, "secondaryColor", void 0);
 __decorate([
     (0, class_validator_1.IsOptional)(),
-    (0, class_validator_1.IsUrl)(),
+    (0, class_validator_1.IsString)(),
     __metadata("design:type", String)
 ], CreateTenantDto.prototype, "faviconUrl", void 0);
+__decorate([
+    (0, class_validator_1.IsOptional)(),
+    (0, class_validator_1.IsObject)(),
+    __metadata("design:type", Object)
+], CreateTenantDto.prototype, "aboutPage", void 0);
+__decorate([
+    (0, class_validator_1.IsOptional)(),
+    (0, class_validator_1.IsArray)(),
+    (0, class_validator_1.ValidateNested)({ each: true }),
+    (0, class_transformer_1.Type)(() => PrivacyPolicyDto),
+    __metadata("design:type", Array)
+], CreateTenantDto.prototype, "privacyPolicies", void 0);
+__decorate([
+    (0, class_validator_1.IsOptional)(),
+    (0, class_validator_1.IsArray)(),
+    (0, class_validator_1.ValidateNested)({ each: true }),
+    (0, class_transformer_1.Type)(() => FaqDto),
+    __metadata("design:type", Array)
+], CreateTenantDto.prototype, "faqs", void 0);
+__decorate([
+    (0, class_validator_1.IsOptional)(),
+    (0, class_validator_1.IsString)(),
+    __metadata("design:type", String)
+], CreateTenantDto.prototype, "termsAndConditions", void 0);
+__decorate([
+    (0, class_validator_1.IsOptional)(),
+    (0, class_validator_1.IsUrl)(),
+    __metadata("design:type", String)
+], CreateTenantDto.prototype, "socialFacebook", void 0);
+__decorate([
+    (0, class_validator_1.IsOptional)(),
+    (0, class_validator_1.IsUrl)(),
+    __metadata("design:type", String)
+], CreateTenantDto.prototype, "socialTwitter", void 0);
+__decorate([
+    (0, class_validator_1.IsOptional)(),
+    (0, class_validator_1.IsUrl)(),
+    __metadata("design:type", String)
+], CreateTenantDto.prototype, "socialInstagram", void 0);
+__decorate([
+    (0, class_validator_1.IsOptional)(),
+    (0, class_validator_1.IsUrl)(),
+    __metadata("design:type", String)
+], CreateTenantDto.prototype, "socialYoutube", void 0);
 __decorate([
     (0, class_validator_1.IsOptional)(),
     (0, class_validator_1.IsObject)(),
@@ -1754,13 +2620,55 @@ __decorate([
 
 
 /***/ }),
-/* 17 */
+/* 23 */
 /***/ ((module) => {
 
 module.exports = require("class-validator");
 
 /***/ }),
-/* 18 */
+/* 24 */
+/***/ ((module) => {
+
+module.exports = require("class-transformer");
+
+/***/ }),
+/* 25 */
+/***/ (function(__unused_webpack_module, exports, __webpack_require__) {
+
+
+var __decorate = (this && this.__decorate) || function (decorators, target, key, desc) {
+    var c = arguments.length, r = c < 3 ? target : desc === null ? desc = Object.getOwnPropertyDescriptor(target, key) : desc, d;
+    if (typeof Reflect === "object" && typeof Reflect.decorate === "function") r = Reflect.decorate(decorators, target, key, desc);
+    else for (var i = decorators.length - 1; i >= 0; i--) if (d = decorators[i]) r = (c < 3 ? d(r) : c > 3 ? d(target, key, r) : d(target, key)) || r;
+    return c > 3 && r && Object.defineProperty(target, key, r), r;
+};
+var __metadata = (this && this.__metadata) || function (k, v) {
+    if (typeof Reflect === "object" && typeof Reflect.metadata === "function") return Reflect.metadata(k, v);
+};
+Object.defineProperty(exports, "__esModule", ({ value: true }));
+exports.UpdateTenantDto = void 0;
+const mapped_types_1 = __webpack_require__(26);
+const class_validator_1 = __webpack_require__(23);
+const create_tenant_dto_1 = __webpack_require__(22);
+class UpdateTenantDto extends (0, mapped_types_1.PartialType)(create_tenant_dto_1.CreateTenantDto) {
+    status;
+}
+exports.UpdateTenantDto = UpdateTenantDto;
+__decorate([
+    (0, class_validator_1.IsOptional)(),
+    (0, class_validator_1.IsEnum)(['ACTIVE', 'INACTIVE']),
+    __metadata("design:type", String)
+], UpdateTenantDto.prototype, "status", void 0);
+
+
+/***/ }),
+/* 26 */
+/***/ ((module) => {
+
+module.exports = require("@nestjs/mapped-types");
+
+/***/ }),
+/* 27 */
 /***/ (function(__unused_webpack_module, exports, __webpack_require__) {
 
 
@@ -1775,30 +2683,220 @@ var __metadata = (this && this.__metadata) || function (k, v) {
 };
 var _a;
 Object.defineProperty(exports, "__esModule", ({ value: true }));
-exports.UpdateTenantDto = void 0;
-const mapped_types_1 = __webpack_require__(19);
-const class_validator_1 = __webpack_require__(17);
-const create_tenant_dto_1 = __webpack_require__(16);
+exports.QueryTenantDto = void 0;
+const class_validator_1 = __webpack_require__(23);
+const class_transformer_1 = __webpack_require__(24);
 const tenant_entity_1 = __webpack_require__(7);
-class UpdateTenantDto extends (0, mapped_types_1.PartialType)(create_tenant_dto_1.CreateTenantDto) {
+class QueryTenantDto {
+    search;
+    page = 1;
+    limit = 10;
+    sortBy = 'name';
+    sortOrder = 'ASC';
     status;
+    industry;
 }
-exports.UpdateTenantDto = UpdateTenantDto;
+exports.QueryTenantDto = QueryTenantDto;
+__decorate([
+    (0, class_validator_1.IsOptional)(),
+    (0, class_validator_1.IsString)(),
+    __metadata("design:type", String)
+], QueryTenantDto.prototype, "search", void 0);
+__decorate([
+    (0, class_validator_1.IsOptional)(),
+    (0, class_transformer_1.Type)(() => Number),
+    (0, class_validator_1.IsInt)(),
+    (0, class_validator_1.Min)(1),
+    __metadata("design:type", Number)
+], QueryTenantDto.prototype, "page", void 0);
+__decorate([
+    (0, class_validator_1.IsOptional)(),
+    (0, class_transformer_1.Type)(() => Number),
+    (0, class_validator_1.IsInt)(),
+    (0, class_validator_1.Min)(1),
+    (0, class_validator_1.Max)(100),
+    __metadata("design:type", Number)
+], QueryTenantDto.prototype, "limit", void 0);
+__decorate([
+    (0, class_validator_1.IsOptional)(),
+    (0, class_validator_1.IsString)(),
+    __metadata("design:type", String)
+], QueryTenantDto.prototype, "sortBy", void 0);
+__decorate([
+    (0, class_validator_1.IsOptional)(),
+    (0, class_validator_1.IsString)(),
+    __metadata("design:type", String)
+], QueryTenantDto.prototype, "sortOrder", void 0);
 __decorate([
     (0, class_validator_1.IsOptional)(),
     (0, class_validator_1.IsEnum)(tenant_entity_1.TenantStatus),
     __metadata("design:type", typeof (_a = typeof tenant_entity_1.TenantStatus !== "undefined" && tenant_entity_1.TenantStatus) === "function" ? _a : Object)
-], UpdateTenantDto.prototype, "status", void 0);
+], QueryTenantDto.prototype, "status", void 0);
+__decorate([
+    (0, class_validator_1.IsOptional)(),
+    (0, class_validator_1.IsString)(),
+    __metadata("design:type", String)
+], QueryTenantDto.prototype, "industry", void 0);
 
 
 /***/ }),
-/* 19 */
-/***/ ((module) => {
+/* 28 */
+/***/ (function(__unused_webpack_module, exports, __webpack_require__) {
 
-module.exports = require("@nestjs/mapped-types");
+
+var __decorate = (this && this.__decorate) || function (decorators, target, key, desc) {
+    var c = arguments.length, r = c < 3 ? target : desc === null ? desc = Object.getOwnPropertyDescriptor(target, key) : desc, d;
+    if (typeof Reflect === "object" && typeof Reflect.decorate === "function") r = Reflect.decorate(decorators, target, key, desc);
+    else for (var i = decorators.length - 1; i >= 0; i--) if (d = decorators[i]) r = (c < 3 ? d(r) : c > 3 ? d(target, key, r) : d(target, key)) || r;
+    return c > 3 && r && Object.defineProperty(target, key, r), r;
+};
+var __metadata = (this && this.__metadata) || function (k, v) {
+    if (typeof Reflect === "object" && typeof Reflect.metadata === "function") return Reflect.metadata(k, v);
+};
+var SuperAdminGuard_1;
+var _a, _b;
+Object.defineProperty(exports, "__esModule", ({ value: true }));
+exports.SuperAdminGuard = void 0;
+const common_1 = __webpack_require__(1);
+const config_1 = __webpack_require__(6);
+const typeorm_1 = __webpack_require__(5);
+let SuperAdminGuard = SuperAdminGuard_1 = class SuperAdminGuard {
+    configService;
+    dataSource;
+    logger = new common_1.Logger(SuperAdminGuard_1.name);
+    constructor(configService, dataSource) {
+        this.configService = configService;
+        this.dataSource = dataSource;
+    }
+    async canActivate(context) {
+        const request = context.switchToHttp().getRequest();
+        const user = request.user;
+        if (!user || !user.userId) {
+            throw new common_1.UnauthorizedException('User not authenticated');
+        }
+        try {
+            const schemaUser = this.configService.get('DB_SCHEMA_USER') || 'user';
+            const roleCheck = await this.dataSource.query(`
+                SELECT COUNT(*) as count
+                FROM "${schemaUser}"."user_roles" ur
+                JOIN "${schemaUser}"."roles" r ON r.id = ur.role_id
+                WHERE ur.user_id = $1 AND r.name = 'SUPER_ADMIN'
+            `, [user.userId]);
+            if (parseInt(roleCheck[0]?.count || '0') > 0) {
+                return true;
+            }
+            const permissionCheck = await this.dataSource.query(`
+                SELECT COUNT(*) as count
+                FROM "${schemaUser}"."user_permissions" up
+                JOIN "${schemaUser}"."permissions" p ON p.id = up.permission_id
+                WHERE up.user_id = $1 AND p.name = 'ALL'
+            `, [user.userId]);
+            if (parseInt(permissionCheck[0]?.count || '0') > 0) {
+                return true;
+            }
+            throw new common_1.ForbiddenException('Access denied. Super Admin privileges required.');
+        }
+        catch (error) {
+            if (error instanceof common_1.ForbiddenException || error instanceof common_1.UnauthorizedException) {
+                throw error;
+            }
+            this.logger.error(`Error checking super admin access: ${error.message}`);
+            throw new common_1.ForbiddenException('Unable to verify super admin privileges');
+        }
+    }
+};
+exports.SuperAdminGuard = SuperAdminGuard;
+exports.SuperAdminGuard = SuperAdminGuard = SuperAdminGuard_1 = __decorate([
+    (0, common_1.Injectable)(),
+    __metadata("design:paramtypes", [typeof (_a = typeof config_1.ConfigService !== "undefined" && config_1.ConfigService) === "function" ? _a : Object, typeof (_b = typeof typeorm_1.DataSource !== "undefined" && typeorm_1.DataSource) === "function" ? _b : Object])
+], SuperAdminGuard);
+
 
 /***/ }),
-/* 20 */
+/* 29 */
+/***/ (function(__unused_webpack_module, exports, __webpack_require__) {
+
+
+var __decorate = (this && this.__decorate) || function (decorators, target, key, desc) {
+    var c = arguments.length, r = c < 3 ? target : desc === null ? desc = Object.getOwnPropertyDescriptor(target, key) : desc, d;
+    if (typeof Reflect === "object" && typeof Reflect.decorate === "function") r = Reflect.decorate(decorators, target, key, desc);
+    else for (var i = decorators.length - 1; i >= 0; i--) if (d = decorators[i]) r = (c < 3 ? d(r) : c > 3 ? d(target, key, r) : d(target, key)) || r;
+    return c > 3 && r && Object.defineProperty(target, key, r), r;
+};
+var __metadata = (this && this.__metadata) || function (k, v) {
+    if (typeof Reflect === "object" && typeof Reflect.metadata === "function") return Reflect.metadata(k, v);
+};
+var _a, _b, _c;
+Object.defineProperty(exports, "__esModule", ({ value: true }));
+exports.JwtAuthGuard = void 0;
+const common_1 = __webpack_require__(1);
+const core_1 = __webpack_require__(2);
+const jwt_1 = __webpack_require__(9);
+const config_1 = __webpack_require__(6);
+const guard_decorator_1 = __webpack_require__(30);
+let JwtAuthGuard = class JwtAuthGuard {
+    jwtService;
+    configService;
+    reflector;
+    constructor(jwtService, configService, reflector) {
+        this.jwtService = jwtService;
+        this.configService = configService;
+        this.reflector = reflector;
+    }
+    canActivate(context) {
+        const request = context.switchToHttp().getRequest();
+        let tenantId = request.headers['x-tenant-id'];
+        if (!tenantId) {
+            tenantId = this.configService.get('SUPER_ADMIN_TENANT_ID') ||
+                '9923a60e-1049-412c-a67c-386157b63ed8';
+        }
+        request.tenantId = tenantId;
+        const isPublic = this.reflector.getAllAndOverride(guard_decorator_1.IS_PUBLIC_KEY, [
+            context.getHandler(),
+            context.getClass(),
+        ]);
+        if (isPublic) {
+            return true;
+        }
+        const authHeader = request.headers['authorization'];
+        if (!authHeader)
+            throw new common_1.UnauthorizedException('Missing Authorization header');
+        const [, token] = authHeader.split(' ');
+        if (!token)
+            throw new common_1.UnauthorizedException('Invalid token format');
+        try {
+            request.user = this.jwtService.verify(token, {
+                secret: this.configService.get('JWT_SECRET'),
+            });
+            return true;
+        }
+        catch (err) {
+            throw new common_1.UnauthorizedException('Invalid or expired token');
+        }
+    }
+};
+exports.JwtAuthGuard = JwtAuthGuard;
+exports.JwtAuthGuard = JwtAuthGuard = __decorate([
+    (0, common_1.Injectable)(),
+    __metadata("design:paramtypes", [typeof (_a = typeof jwt_1.JwtService !== "undefined" && jwt_1.JwtService) === "function" ? _a : Object, typeof (_b = typeof config_1.ConfigService !== "undefined" && config_1.ConfigService) === "function" ? _b : Object, typeof (_c = typeof core_1.Reflector !== "undefined" && core_1.Reflector) === "function" ? _c : Object])
+], JwtAuthGuard);
+
+
+/***/ }),
+/* 30 */
+/***/ ((__unused_webpack_module, exports, __webpack_require__) => {
+
+
+Object.defineProperty(exports, "__esModule", ({ value: true }));
+exports.Public = exports.IS_PUBLIC_KEY = void 0;
+const common_1 = __webpack_require__(1);
+exports.IS_PUBLIC_KEY = 'isPublic';
+const Public = () => (0, common_1.SetMetadata)(exports.IS_PUBLIC_KEY, true);
+exports.Public = Public;
+
+
+/***/ }),
+/* 31 */
 /***/ (function(__unused_webpack_module, exports, __webpack_require__) {
 
 
@@ -1852,7 +2950,7 @@ exports.TenantConnectionService = TenantConnectionService = __decorate([
 
 
 /***/ }),
-/* 21 */
+/* 32 */
 /***/ (function(__unused_webpack_module, exports, __webpack_require__) {
 
 
@@ -2107,7 +3205,7 @@ exports.RbacService = RbacService = RbacService_1 = __decorate([
 
 
 /***/ }),
-/* 22 */
+/* 33 */
 /***/ (function(__unused_webpack_module, exports, __webpack_require__) {
 
 
@@ -2160,7 +3258,7 @@ exports.SuperAdminService = void 0;
 const common_1 = __webpack_require__(1);
 const typeorm_1 = __webpack_require__(5);
 const config_1 = __webpack_require__(6);
-const bcrypt = __importStar(__webpack_require__(14));
+const bcrypt = __importStar(__webpack_require__(16));
 let SuperAdminService = SuperAdminService_1 = class SuperAdminService {
     dataSource;
     configService;
@@ -2289,7 +3387,7 @@ exports.SuperAdminService = SuperAdminService = SuperAdminService_1 = __decorate
 
 
 /***/ }),
-/* 23 */
+/* 34 */
 /***/ (function(__unused_webpack_module, exports, __webpack_require__) {
 
 
@@ -2356,7 +3454,7 @@ exports.TenantInitService = TenantInitService = TenantInitService_1 = __decorate
 
 
 /***/ }),
-/* 24 */
+/* 35 */
 /***/ (function(__unused_webpack_module, exports, __webpack_require__) {
 
 
@@ -2375,18 +3473,18 @@ var __exportStar = (this && this.__exportStar) || function(m, exports) {
     for (var p in m) if (p !== "default" && !Object.prototype.hasOwnProperty.call(exports, p)) __createBinding(exports, m, p);
 };
 Object.defineProperty(exports, "__esModule", ({ value: true }));
-__exportStar(__webpack_require__(25), exports);
-__exportStar(__webpack_require__(26), exports);
-__exportStar(__webpack_require__(27), exports);
-__exportStar(__webpack_require__(28), exports);
-__exportStar(__webpack_require__(29), exports);
+__exportStar(__webpack_require__(36), exports);
+__exportStar(__webpack_require__(37), exports);
 __exportStar(__webpack_require__(30), exports);
-__exportStar(__webpack_require__(32), exports);
-__exportStar(__webpack_require__(15), exports);
+__exportStar(__webpack_require__(38), exports);
+__exportStar(__webpack_require__(39), exports);
+__exportStar(__webpack_require__(29), exports);
+__exportStar(__webpack_require__(40), exports);
+__exportStar(__webpack_require__(17), exports);
 
 
 /***/ }),
-/* 25 */
+/* 36 */
 /***/ (function(__unused_webpack_module, exports, __webpack_require__) {
 
 
@@ -2399,8 +3497,8 @@ var __decorate = (this && this.__decorate) || function (decorators, target, key,
 Object.defineProperty(exports, "__esModule", ({ value: true }));
 exports.CommonsModule = void 0;
 const common_1 = __webpack_require__(1);
-const commons_service_1 = __webpack_require__(26);
-const email_service_1 = __webpack_require__(15);
+const commons_service_1 = __webpack_require__(37);
+const email_service_1 = __webpack_require__(17);
 let CommonsModule = class CommonsModule {
 };
 exports.CommonsModule = CommonsModule;
@@ -2413,7 +3511,7 @@ exports.CommonsModule = CommonsModule = __decorate([
 
 
 /***/ }),
-/* 26 */
+/* 37 */
 /***/ (function(__unused_webpack_module, exports, __webpack_require__) {
 
 
@@ -2435,20 +3533,7 @@ exports.CommonsService = CommonsService = __decorate([
 
 
 /***/ }),
-/* 27 */
-/***/ ((__unused_webpack_module, exports, __webpack_require__) => {
-
-
-Object.defineProperty(exports, "__esModule", ({ value: true }));
-exports.Public = exports.IS_PUBLIC_KEY = void 0;
-const common_1 = __webpack_require__(1);
-exports.IS_PUBLIC_KEY = 'isPublic';
-const Public = () => (0, common_1.SetMetadata)(exports.IS_PUBLIC_KEY, true);
-exports.Public = Public;
-
-
-/***/ }),
-/* 28 */
+/* 38 */
 /***/ ((__unused_webpack_module, exports, __webpack_require__) => {
 
 
@@ -2464,7 +3549,7 @@ exports.RequireAnyPermission = RequireAnyPermission;
 
 
 /***/ }),
-/* 29 */
+/* 39 */
 /***/ ((__unused_webpack_module, exports, __webpack_require__) => {
 
 
@@ -2481,83 +3566,7 @@ exports.Tenant = (0, common_1.createParamDecorator)((data, ctx) => {
 
 
 /***/ }),
-/* 30 */
-/***/ (function(__unused_webpack_module, exports, __webpack_require__) {
-
-
-var __decorate = (this && this.__decorate) || function (decorators, target, key, desc) {
-    var c = arguments.length, r = c < 3 ? target : desc === null ? desc = Object.getOwnPropertyDescriptor(target, key) : desc, d;
-    if (typeof Reflect === "object" && typeof Reflect.decorate === "function") r = Reflect.decorate(decorators, target, key, desc);
-    else for (var i = decorators.length - 1; i >= 0; i--) if (d = decorators[i]) r = (c < 3 ? d(r) : c > 3 ? d(target, key, r) : d(target, key)) || r;
-    return c > 3 && r && Object.defineProperty(target, key, r), r;
-};
-var __metadata = (this && this.__metadata) || function (k, v) {
-    if (typeof Reflect === "object" && typeof Reflect.metadata === "function") return Reflect.metadata(k, v);
-};
-var _a, _b, _c;
-Object.defineProperty(exports, "__esModule", ({ value: true }));
-exports.JwtAuthGuard = void 0;
-const common_1 = __webpack_require__(1);
-const core_1 = __webpack_require__(2);
-const jwt_1 = __webpack_require__(31);
-const config_1 = __webpack_require__(6);
-const guard_decorator_1 = __webpack_require__(27);
-let JwtAuthGuard = class JwtAuthGuard {
-    jwtService;
-    configService;
-    reflector;
-    constructor(jwtService, configService, reflector) {
-        this.jwtService = jwtService;
-        this.configService = configService;
-        this.reflector = reflector;
-    }
-    canActivate(context) {
-        const request = context.switchToHttp().getRequest();
-        let tenantId = request.headers['x-tenant-id'];
-        if (!tenantId) {
-            tenantId = this.configService.get('SUPER_ADMIN_TENANT_ID') ||
-                '9923a60e-1049-412c-a67c-386157b63ed8';
-        }
-        request.tenantId = tenantId;
-        const isPublic = this.reflector.getAllAndOverride(guard_decorator_1.IS_PUBLIC_KEY, [
-            context.getHandler(),
-            context.getClass(),
-        ]);
-        if (isPublic) {
-            return true;
-        }
-        const authHeader = request.headers['authorization'];
-        if (!authHeader)
-            throw new common_1.UnauthorizedException('Missing Authorization header');
-        const [, token] = authHeader.split(' ');
-        if (!token)
-            throw new common_1.UnauthorizedException('Invalid token format');
-        try {
-            request.user = this.jwtService.verify(token, {
-                secret: this.configService.get('JWT_SECRET'),
-            });
-            return true;
-        }
-        catch (err) {
-            throw new common_1.UnauthorizedException('Invalid or expired token');
-        }
-    }
-};
-exports.JwtAuthGuard = JwtAuthGuard;
-exports.JwtAuthGuard = JwtAuthGuard = __decorate([
-    (0, common_1.Injectable)(),
-    __metadata("design:paramtypes", [typeof (_a = typeof jwt_1.JwtService !== "undefined" && jwt_1.JwtService) === "function" ? _a : Object, typeof (_b = typeof config_1.ConfigService !== "undefined" && config_1.ConfigService) === "function" ? _b : Object, typeof (_c = typeof core_1.Reflector !== "undefined" && core_1.Reflector) === "function" ? _c : Object])
-], JwtAuthGuard);
-
-
-/***/ }),
-/* 31 */
-/***/ ((module) => {
-
-module.exports = require("@nestjs/jwt");
-
-/***/ }),
-/* 32 */
+/* 40 */
 /***/ (function(__unused_webpack_module, exports, __webpack_require__) {
 
 
@@ -2600,6 +3609,92 @@ exports.TenantMiddleware = TenantMiddleware = __decorate([
 ], TenantMiddleware);
 
 
+/***/ }),
+/* 41 */
+/***/ (function(__unused_webpack_module, exports, __webpack_require__) {
+
+
+var __decorate = (this && this.__decorate) || function (decorators, target, key, desc) {
+    var c = arguments.length, r = c < 3 ? target : desc === null ? desc = Object.getOwnPropertyDescriptor(target, key) : desc, d;
+    if (typeof Reflect === "object" && typeof Reflect.decorate === "function") r = Reflect.decorate(decorators, target, key, desc);
+    else for (var i = decorators.length - 1; i >= 0; i--) if (d = decorators[i]) r = (c < 3 ? d(r) : c > 3 ? d(target, key, r) : d(target, key)) || r;
+    return c > 3 && r && Object.defineProperty(target, key, r), r;
+};
+Object.defineProperty(exports, "__esModule", ({ value: true }));
+exports.TransformResponseInterceptor = void 0;
+const common_1 = __webpack_require__(1);
+const operators_1 = __webpack_require__(42);
+let TransformResponseInterceptor = class TransformResponseInterceptor {
+    intercept(context, next) {
+        const request = context.switchToHttp().getRequest();
+        const response = context.switchToHttp().getResponse();
+        const statusCode = response.statusCode || common_1.HttpStatus.OK;
+        const path = request.url;
+        return next.handle().pipe((0, operators_1.map)((data) => {
+            if (data && typeof data === 'object' && 'statusCode' in data && 'data' in data) {
+                return {
+                    ...data,
+                    timestamp: new Date().toISOString(),
+                    path,
+                };
+            }
+            if (data && typeof data === 'object' && 'data' in data && 'meta' in data) {
+                const { data: responseData, meta } = data;
+                return {
+                    statusCode,
+                    message: 'Success',
+                    data: responseData,
+                    page: meta.page,
+                    size: meta.limit,
+                    total: meta.total,
+                    totalPages: meta.totalPages,
+                    timestamp: new Date().toISOString(),
+                    path,
+                };
+            }
+            if (data && typeof data === 'object' && 'message' in data) {
+                return {
+                    statusCode,
+                    message: data.message,
+                    data: data.id ? { id: data.id, ...data } : data,
+                    timestamp: new Date().toISOString(),
+                    path,
+                };
+            }
+            return {
+                statusCode,
+                message: 'Success',
+                data: data,
+                timestamp: new Date().toISOString(),
+                path,
+            };
+        }));
+    }
+};
+exports.TransformResponseInterceptor = TransformResponseInterceptor;
+exports.TransformResponseInterceptor = TransformResponseInterceptor = __decorate([
+    (0, common_1.Injectable)()
+], TransformResponseInterceptor);
+
+
+/***/ }),
+/* 42 */
+/***/ ((module) => {
+
+module.exports = require("rxjs/operators");
+
+/***/ }),
+/* 43 */
+/***/ ((module) => {
+
+module.exports = require("body-parser");
+
+/***/ }),
+/* 44 */
+/***/ ((module) => {
+
+module.exports = require("multer");
+
 /***/ })
 /******/ 	]);
 /************************************************************************/
@@ -2628,70 +3723,11 @@ exports.TenantMiddleware = TenantMiddleware = __decorate([
 /******/ 	}
 /******/ 	
 /************************************************************************/
-var __webpack_exports__ = {};
-// This entry needs to be wrapped in an IIFE because it needs to be isolated against other modules in the chunk.
-(() => {
-var exports = __webpack_exports__;
-
-Object.defineProperty(exports, "__esModule", ({ value: true }));
-const common_1 = __webpack_require__(1);
-const core_1 = __webpack_require__(2);
-const app_module_1 = __webpack_require__(3);
-const config_1 = __webpack_require__(6);
-const swagger_1 = __webpack_require__(10);
-async function bootstrap() {
-    const app = await core_1.NestFactory.create(app_module_1.AppModule);
-    app.useGlobalPipes(new common_1.ValidationPipe({
-        whitelist: true,
-        forbidNonWhitelisted: true,
-        transform: true,
-    }));
-    const configService = app.get(config_1.ConfigService);
-    const port = configService.get('ADMIN_SERVICE_PORT') || 8082;
-    const SUPER_ADMIN_TENANT_ID = configService.get('SUPER_ADMIN_TENANT_ID') || '9923a60e-1049-412c-a67c-386157b63ed8';
-    const swaggerConfig = new swagger_1.DocumentBuilder()
-        .setTitle('Event Core - Admin Service APIs')
-        .setDescription('Handles tenant management and admin operations. Default Tenant ID: ' + SUPER_ADMIN_TENANT_ID)
-        .setVersion('1.0')
-        .addBearerAuth()
-        .addServer(`http://localhost:${port}`)
-        .addApiKey({
-        type: 'apiKey',
-        name: 'X-Tenant-ID',
-        in: 'header',
-        description: `Tenant ID for multi-tenancy. If not provided, defaults to Super Admin Tenant ID: ${SUPER_ADMIN_TENANT_ID}`,
-    }, 'X-Tenant-ID')
-        .build();
-    const document = swagger_1.SwaggerModule.createDocument(app, swaggerConfig);
-    swagger_1.SwaggerModule.setup('docs', app, document, {
-        swaggerOptions: {
-            persistAuthorization: true,
-            defaultModelsExpandDepth: -1,
-            requestInterceptor: (req) => {
-                if (!req.headers['x-tenant-id']) {
-                    req.headers['x-tenant-id'] = SUPER_ADMIN_TENANT_ID;
-                }
-                return req;
-            },
-        },
-        customSiteTitle: 'Event Core - Admin Service API',
-        customCss: `
-            .swagger-ui .topbar { display: none; }
-            .swagger-ui .info { margin: 20px 0; }
-        `,
-    });
-    app.getHttpAdapter().get('/docs-json', (req, res) => {
-        res.json(document);
-    });
-    await app.listen(port);
-    console.log(`✅ Admin service running on http://localhost:${port}`);
-    console.log(`📚 Swagger UI available at http://localhost:${port}/docs`);
-    console.log(`📄 Swagger JSON available at http://localhost:${port}/docs-json`);
-    console.log(`🔑 Default Tenant ID: ${SUPER_ADMIN_TENANT_ID} (used when X-Tenant-ID header is not provided)`);
-}
-bootstrap();
-
-})();
-
+/******/ 	
+/******/ 	// startup
+/******/ 	// Load entry module and return exports
+/******/ 	// This entry module is referenced by other modules so it can't be inlined
+/******/ 	var __webpack_exports__ = __webpack_require__(0);
+/******/ 	
 /******/ })()
 ;

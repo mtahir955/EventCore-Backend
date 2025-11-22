@@ -1,5 +1,7 @@
 import {Module} from '@nestjs/common';
 import {TypeOrmModule} from '@nestjs/typeorm';
+import {JwtModule} from '@nestjs/jwt';
+import {ConfigModule, ConfigService} from '@nestjs/config';
 import {TenantController} from "./controllers/tenant.controller";
 import {Tenant} from "./entities/tenant.entity";
 import {TenantService} from "./services/tenant.service";
@@ -9,12 +11,22 @@ import {SuperAdminService} from './services/super-admin.service';
 import {TenantInitService} from './services/tenant-init.service';
 import {TenantDatabaseInitService} from './services/tenant-database-init.service';
 import {CommonsModule} from '@app/commons';
+import {SuperAdminGuard} from './guard/super-admin.guard';
+import {FileUploadService} from './services/file-upload.service';
 
 
 @Module({
     imports: [
         TypeOrmModule.forFeature([Tenant]),
         CommonsModule,
+        JwtModule.registerAsync({
+            imports: [ConfigModule],
+            inject: [ConfigService],
+            useFactory: (config: ConfigService) => ({
+                secret: config.get<string>('JWT_SECRET') || 'your-secret-key',
+                signOptions: { expiresIn: config.get<string>('JWT_EXPIRES_IN') || '1h' },
+            }),
+        }),
     ],
     controllers: [TenantController],
     providers: [
@@ -24,6 +36,8 @@ import {CommonsModule} from '@app/commons';
         SuperAdminService, 
         TenantInitService,
         TenantDatabaseInitService,
+        SuperAdminGuard,
+        FileUploadService,
     ],
     exports: [
         TenantService, 

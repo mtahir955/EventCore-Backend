@@ -7,7 +7,7 @@ import multer from 'multer';
 import {DocumentBuilder, SwaggerModule} from '@nestjs/swagger';
 
 async function bootstrap() {
-    const app = await NestFactory.create(GatewayServiceModule, {cors: true});
+    const app = await NestFactory.create(GatewayServiceModule);
 
     app.useGlobalPipes(new ValidationPipe({
         whitelist: true, transform: true,
@@ -15,16 +15,17 @@ async function bootstrap() {
 
     const logger = new Logger('Gateway');
 
-    // // Enable CORS
-    // app.enableCors({
-    //     origin: '*',
-    //     methods: 'GET,HEAD,PUT,PATCH,POST,DELETE',
-    //     allowedHeaders: 'Content-Type, Authorization, tenant-id',
-    // });
+    // Enable CORS
+    app.enableCors({
+        origin: '*',
+        methods: 'GET,HEAD,PUT,PATCH,POST,DELETE,OPTIONS',
+        allowedHeaders: 'Content-Type, Authorization, X-Tenant-ID, x-tenant-id',
+        credentials: true,
+    });
 
     // Body parsing
-    app.use(bodyParser.json({limit: '50mb'}));
-    app.use(bodyParser.urlencoded({limit: '50mb', extended: true}));
+    app.use(bodyParser.json({limit: '500mb'}));
+    app.use(bodyParser.urlencoded({limit: '500mb', extended: true}));
 
     // Multer for multipart/form-data
     const upload = multer();

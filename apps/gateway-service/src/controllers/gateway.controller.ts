@@ -19,7 +19,8 @@ export class GatewayController {
     @All('*')
     async proxy(@Req() req: Request, @Res() res: Response) {
         // Skip docs routes - handled by DocsController
-        if (req.path.startsWith('/docs') || req.path.startsWith('/api')) {
+        // Only block /api (Swagger docs route), not /api/v1/... (API routes)
+        if (req.path.startsWith('/docs') || req.path === '/api') {
             return res.status(404).json({ message: 'Route not found' });
         }
 

@@ -17,11 +17,23 @@ import {
 import {Type} from 'class-transformer';
 import {SubscriptionPlan} from '../entities/tenant.entity';
 
+export class PrivacyPolicyDto {
+    @IsNotEmpty() @IsString() title: string;
+    @IsNotEmpty() @IsString() description: string;
+}
+
+export class FaqDto {
+    @IsNotEmpty() @IsString() question: string;
+    @IsNotEmpty() @IsString() answer: string;
+}
+
 export class CreateTenantDto {
     // === Basic Information (Required) ===
     @IsNotEmpty() @IsString() name: string;
 
-    @IsOptional() @IsString() dbName?: string;
+    @IsNotEmpty() @IsEmail() email: string; // Contact email (required)
+
+    @IsOptional() @IsString() dbName?: string; // If not provided, will use {name}_database
 
     @IsNotEmpty() 
     @IsString() 
@@ -30,10 +42,28 @@ export class CreateTenantDto {
 
     @IsOptional() @IsString() customDomain?: string;
 
+    @IsOptional() @IsString() logoUrl?: string; // Logo URL (if not uploading file) - Logo (152 x 48px)
+
+    @IsOptional() @IsString() bannerUrl?: string; // Banner URL (if not uploading file) - Banner (1425 x 500px)
+
+    // === Database Configuration ===
+    @IsOptional() @IsString() dbUsername?: string; // If not provided, uses master DB username
+
+    @IsOptional() @IsString() dbPassword?: string; // If not provided, uses master DB password
+
+    @IsOptional() @IsString() dbSmtp?: string; // Database SMTP (optional)
+
+    // === Account Settings ===
+    @IsOptional() @IsEnum(['ACTIVE', 'INACTIVE']) status?: 'ACTIVE' | 'INACTIVE';
+
+    @IsOptional() @IsEnum(['light', 'dark']) theme?: 'light' | 'dark'; // Default: light
+
     // === Contact Information (Optional) ===
     @IsOptional() @IsEmail() contactEmail?: string;
 
     @IsOptional() @IsString() contactPhone?: string;
+
+    @IsOptional() @IsString() phoneCountryCode?: string; // Country code for phone (e.g., +1)
 
     @IsOptional() @IsString() address?: string;
 
@@ -43,7 +73,9 @@ export class CreateTenantDto {
 
     @IsOptional() @IsString() country?: string;
 
-    @IsOptional() @IsString() postalCode?: string;
+    @IsOptional() @IsString() postalCode?: string; // Pincode
+
+    @IsOptional() @IsString() nationalIdNumber?: string; // National ID Number (optional)
 
     // === Business Information (Optional) ===
     @IsOptional() @IsString() companyName?: string;
@@ -88,15 +120,40 @@ export class CreateTenantDto {
     @IsOptional() @IsInt() @Min(1) maxAttendeesPerEvent?: number; // Default: 1000
 
     // === Branding (Optional) ===
-    @IsOptional() @IsUrl() logoUrl?: string;
-
     @IsOptional() @IsString() @Matches(/^#[0-9A-Fa-f]{6}$/, {message: 'Primary color must be a valid hex color (e.g., #FF5733)'})
     primaryColor?: string;
 
     @IsOptional() @IsString() @Matches(/^#[0-9A-Fa-f]{6}$/, {message: 'Secondary color must be a valid hex color (e.g., #33FF57)'})
     secondaryColor?: string;
 
-    @IsOptional() @IsUrl() faviconUrl?: string;
+    @IsOptional() @IsString() faviconUrl?: string; // Favicon URL (if not uploading file)
+
+    // === Content Pages ===
+    @IsOptional() @IsObject() aboutPage?: {
+        title?: string;
+        subtitle?: string;
+        mainHeadline?: string;
+        description?: string;
+    };
+
+    @IsOptional() @IsArray() @ValidateNested({each: true})
+    @Type(() => PrivacyPolicyDto)
+    privacyPolicies?: PrivacyPolicyDto[];
+
+    @IsOptional() @IsArray() @ValidateNested({each: true})
+    @Type(() => FaqDto)
+    faqs?: FaqDto[];
+
+    @IsOptional() @IsString() termsAndConditions?: string;
+
+    // === Social Media Links ===
+    @IsOptional() @IsUrl() socialFacebook?: string;
+
+    @IsOptional() @IsUrl() socialTwitter?: string;
+
+    @IsOptional() @IsUrl() socialInstagram?: string;
+
+    @IsOptional() @IsUrl() socialYoutube?: string;
 
     // === Features & Settings (Optional) ===
     @IsOptional() @IsObject() enabledFeatures?: Record<string, boolean>;

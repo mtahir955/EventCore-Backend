@@ -91,14 +91,61 @@ export class Tenant {
 
     @Column({type: 'int', default: 1000, name: 'max_attendees_per_event'}) maxAttendeesPerEvent: number;
 
-    // Branding
+    // Branding - File paths and names
     @Column({nullable: true, name: 'logo_url'}) logoUrl?: string;
+    @Column({nullable: true, name: 'logo_filename'}) logoFilename?: string;
+    @Column({nullable: true, name: 'logo_original_name'}) logoOriginalName?: string;
 
-    @Column({nullable: true, name: 'primary_color'}) primaryColor?: string;
-
-    @Column({nullable: true, name: 'secondary_color'}) secondaryColor?: string;
+    @Column({nullable: true, name: 'banner_url'}) bannerUrl?: string;
+    @Column({nullable: true, name: 'banner_filename'}) bannerFilename?: string;
+    @Column({nullable: true, name: 'banner_original_name'}) bannerOriginalName?: string;
 
     @Column({nullable: true, name: 'favicon_url'}) faviconUrl?: string;
+    @Column({nullable: true, name: 'favicon_filename'}) faviconFilename?: string;
+    @Column({nullable: true, name: 'favicon_original_name'}) faviconOriginalName?: string;
+
+    @Column({nullable: true, name: 'primary_color'}) primaryColor?: string;
+    @Column({nullable: true, name: 'secondary_color'}) secondaryColor?: string;
+
+    // Theme
+    @Column({default: 'light', name: 'theme'}) theme: string; // 'light' or 'dark'
+
+    // Contact Details - Additional
+    @Column({nullable: true, name: 'phone_country_code'}) phoneCountryCode?: string;
+
+    @Column({nullable: true, name: 'national_id_number'}) nationalIdNumber?: string;
+
+    // Database Configuration - Additional
+    @Column({nullable: true, name: 'db_smtp'}) dbSmtp?: string; // SMTP configuration for database (if needed)
+
+    // Content Pages
+    @Column({type: 'jsonb', nullable: true, name: 'about_page'}) aboutPage?: {
+        title?: string;
+        subtitle?: string;
+        mainHeadline?: string;
+        description?: string;
+    };
+
+    @Column({type: 'jsonb', nullable: true, name: 'privacy_policies'}) privacyPolicies?: Array<{
+        title: string;
+        description: string;
+    }>;
+
+    @Column({type: 'jsonb', nullable: true, name: 'faqs'}) faqs?: Array<{
+        question: string;
+        answer: string;
+    }>;
+
+    @Column({type: 'text', nullable: true, name: 'terms_and_conditions'}) termsAndConditions?: string;
+
+    // Social Media Links
+    @Column({nullable: true, name: 'social_facebook'}) socialFacebook?: string;
+
+    @Column({nullable: true, name: 'social_twitter'}) socialTwitter?: string;
+
+    @Column({nullable: true, name: 'social_instagram'}) socialInstagram?: string;
+
+    @Column({nullable: true, name: 'social_youtube'}) socialYoutube?: string;
 
     // Features & Settings (JSON for flexibility)
     @Column({type: 'jsonb', nullable: true, name: 'enabled_features'}) enabledFeatures?: Record<string, boolean>;

@@ -50,13 +50,19 @@ const config_1 = __webpack_require__(5);
 const multer_1 = __importDefault(__webpack_require__(22));
 const swagger_1 = __webpack_require__(23);
 async function bootstrap() {
-    const app = await core_1.NestFactory.create(gateway_service_module_1.GatewayServiceModule, { cors: true });
+    const app = await core_1.NestFactory.create(gateway_service_module_1.GatewayServiceModule);
     app.useGlobalPipes(new common_1.ValidationPipe({
         whitelist: true, transform: true,
     }));
     const logger = new common_1.Logger('Gateway');
-    app.use(bodyParser.json({ limit: '50mb' }));
-    app.use(bodyParser.urlencoded({ limit: '50mb', extended: true }));
+    app.enableCors({
+        origin: '*',
+        methods: 'GET,HEAD,PUT,PATCH,POST,DELETE,OPTIONS',
+        allowedHeaders: 'Content-Type, Authorization, X-Tenant-ID, x-tenant-id',
+        credentials: true,
+    });
+    app.use(bodyParser.json({ limit: '500mb' }));
+    app.use(bodyParser.urlencoded({ limit: '500mb', extended: true }));
     const upload = (0, multer_1.default)();
     app.use(upload.any());
     app.use((req, res, next) => {
@@ -189,7 +195,7 @@ let GatewayController = class GatewayController {
         this.gatewayService = gatewayService;
     }
     async proxy(req, res) {
-        if (req.path.startsWith('/docs') || req.path.startsWith('/api')) {
+        if (req.path.startsWith('/docs') || req.path === '/api') {
             return res.status(404).json({ message: 'Route not found' });
         }
         try {
@@ -261,12 +267,49 @@ let GatewayService = GatewayService_1 = class GatewayService {
         if (req.path.startsWith('/docs')) {
             throw new Error('Docs routes should be handled by DocsController');
         }
-        const [_, serviceName, ...pathParts] = req.path.split('/');
+        let serviceName;
+        let targetPath;
+        if (req.path.startsWith('/api/v1/')) {
+            const pathWithoutPrefix = req.path.replace('/api/v1', '');
+            const pathParts = pathWithoutPrefix.split('/').filter(Boolean);
+            if (pathParts[0] === 'tenants') {
+                serviceName = 'admin';
+                targetPath = `/tenants${pathParts.length > 1 ? '/' + pathParts.slice(1).join('/') : ''}`;
+            }
+            else if (pathParts[0] === 'auth' || pathParts[0] === 'login' || pathParts[0] === 'signup') {
+                serviceName = 'auth';
+                targetPath = `/${pathParts.join('/')}`;
+            }
+            else if (pathParts[0] === 'users' || pathParts[0] === 'roles' || pathParts[0] === 'permissions') {
+                serviceName = 'users';
+                targetPath = `/${pathParts.join('/')}`;
+            }
+            else {
+                throw new Error(`Unknown API endpoint: ${pathParts[0]}`);
+            }
+        }
+        else if (req.path.startsWith('/admin/')) {
+            serviceName = 'admin';
+            targetPath = req.path.replace('/admin', '');
+        }
+        else if (req.path.startsWith('/auth/')) {
+            serviceName = 'auth';
+            targetPath = req.path.replace('/auth', '');
+        }
+        else if (req.path.startsWith('/users/')) {
+            serviceName = 'users';
+            targetPath = req.path.replace('/users', '');
+        }
+        else {
+            const [_, firstSegment, ...pathParts] = req.path.split('/');
+            serviceName = firstSegment;
+            targetPath = `/${pathParts.join('/')}`;
+        }
         const baseUrl = this.serviceMap[serviceName];
         if (!baseUrl) {
             throw new Error(`Unknown service: ${serviceName}`);
         }
-        const targetUrl = `${baseUrl}/${serviceName}/${pathParts.join('/')}`;
+        const targetUrl = `${baseUrl}${targetPath}`;
         const method = req.method.toLowerCase();
         const headers = { ...req.headers };
         delete headers['host'];

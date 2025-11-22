@@ -10,14 +10,17 @@ async function bootstrap() {
 
     // Global validation
     app.useGlobalPipes(new ValidationPipe({ whitelist: true }));
-    // app.enableCors({
-    //     origin: '*',
-    //     methods: 'GET,HEAD,PUT,PATCH,POST,DELETE',
-    //     allowedHeaders: 'Content-Type, Authorization, tenant-id',
-    // });
+    
+    // Enable CORS
+    app.enableCors({
+        origin: '*',
+        methods: 'GET,HEAD,PUT,PATCH,POST,DELETE,OPTIONS',
+        allowedHeaders: 'Content-Type, Authorization, X-Tenant-ID, x-tenant-id',
+        credentials: true,
+    });
 
-    app.use(bodyParser.json({ limit: '5mb' }));
-    app.use(bodyParser.urlencoded({ extended: true }));
+    app.use(bodyParser.json({ limit: '50mb' }));
+    app.use(bodyParser.urlencoded({ limit: '50mb', extended: true }));
 
     const configService = app.get(ConfigService);
     const port = configService.get<number>('AUTH_SERVICE_PORT') || 8081;

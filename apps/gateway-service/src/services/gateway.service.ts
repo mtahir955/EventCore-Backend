@@ -23,14 +23,62 @@ export class GatewayService {
             throw new Error('Docs routes should be handled by DocsController');
         }
 
-        const [_, serviceName, ...pathParts] = req.path.split('/');
+        // Route mapping: Gateway path → Service path
+        // Best practice: Use /api/v1 prefix for versioning
+        let serviceName: string;
+        let targetPath: string;
+
+        // Handle /api/v1 prefix (recommended)
+        if (req.path.startsWith('/api/v1/')) {
+            const pathWithoutPrefix = req.path.replace('/api/v1', '');
+            const pathParts = pathWithoutPrefix.split('/').filter(Boolean);
+            
+            // Route tenant operations to admin service
+            if (pathParts[0] === 'tenants') {
+                serviceName = 'admin';
+                targetPath = `/tenants${pathParts.length > 1 ? '/' + pathParts.slice(1).join('/') : ''}`;
+            }
+            // Route auth operations to auth service
+            else if (pathParts[0] === 'auth' || pathParts[0] === 'login' || pathParts[0] === 'signup') {
+                serviceName = 'auth';
+                targetPath = `/${pathParts.join('/')}`;
+            }
+            // Route user operations to user service
+            else if (pathParts[0] === 'users' || pathParts[0] === 'roles' || pathParts[0] === 'permissions') {
+                serviceName = 'users';
+                targetPath = `/${pathParts.join('/')}`;
+            }
+            else {
+                throw new Error(`Unknown API endpoint: ${pathParts[0]}`);
+            }
+        }
+        // Handle service-based routing: /admin/tenants, /auth/login, /users/...
+        else if (req.path.startsWith('/admin/')) {
+            serviceName = 'admin';
+            targetPath = req.path.replace('/admin', '');
+        }
+        else if (req.path.startsWith('/auth/')) {
+            serviceName = 'auth';
+            targetPath = req.path.replace('/auth', '');
+        }
+        else if (req.path.startsWith('/users/')) {
+            serviceName = 'users';
+            targetPath = req.path.replace('/users', '');
+        }
+        // Legacy format: /service-name/... (for backward compatibility)
+        else {
+            const [_, firstSegment, ...pathParts] = req.path.split('/');
+            serviceName = firstSegment;
+            targetPath = `/${pathParts.join('/')}`;
+        }
+
         const baseUrl = this.serviceMap[serviceName];
 
         if (!baseUrl) {
             throw new Error(`Unknown service: ${serviceName}`);
         }
 
-        const targetUrl = `${baseUrl}/${serviceName}/${pathParts.join('/')}`;
+        const targetUrl = `${baseUrl}${targetPath}`;
         const method = req.method.toLowerCase();
 
         // Clone headers, remove problematic ones

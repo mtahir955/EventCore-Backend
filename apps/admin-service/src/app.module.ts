@@ -7,9 +7,23 @@ import {TenantServiceModule} from './tenant-service.module';
 import {RbacService} from './services/rbac.service';
 import {SuperAdminService} from './services/super-admin.service';
 import {TenantInitService} from './services/tenant-init.service';
+import {JwtAuthGuard} from '@app/commons/guard/jwt.auth.guard';
+import {APP_GUARD, APP_INTERCEPTOR} from '@nestjs/core';
+import {JwtModule} from '@nestjs/jwt';
+import {TransformResponseInterceptor} from './interceptors/transform-response.interceptor';
 
 @Module({
-    imports: [ConfigModule.forRoot({isGlobal: true}), TypeOrmModule.forRootAsync({
+    imports: [
+        ConfigModule.forRoot({isGlobal: true}), 
+        JwtModule.registerAsync({
+            imports: [ConfigModule],
+            inject: [ConfigService],
+            useFactory: (config: ConfigService) => ({
+                secret: config.get<string>('JWT_SECRET') || 'your-secret-key',
+                signOptions: { expiresIn: config.get<string>('JWT_EXPIRES_IN') || '1h' },
+            }),
+        }),
+        TypeOrmModule.forRootAsync({
         imports: [ConfigModule], inject: [ConfigService], useFactory: async (config: ConfigService) => {
             const dbType = config.get<'postgres'>('DB_TYPE')!;
             const dbHost = config.get<string>('DB_HOST')!;
@@ -69,6 +83,16 @@ import {TenantInitService} from './services/tenant-init.service';
             }
         },
     }), TenantServiceModule,],
+    providers: [
+        {
+            provide: APP_GUARD,
+            useClass: JwtAuthGuard,
+        },
+        {
+            provide: APP_INTERCEPTOR,
+            useClass: TransformResponseInterceptor,
+        },
+    ],
 })
 export class AppModule implements OnApplicationBootstrap {
     private readonly logger = new Logger(AppModule.name);
