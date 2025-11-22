@@ -14,6 +14,41 @@ export const createTenantConnection = (configService: ConfigService) => {
             return existing;
         }
 
+        // Check if this is the super admin tenant ID - use master database
+        const superAdminTenantId = configService.get<string>('SUPER_ADMIN_TENANT_ID') || 
+                                   configService.get<string>('superAdminTenantId') ||
+                                   '9923a60e-1049-412c-a67c-386157b63ed8';
+        
+        if (tenantId === superAdminTenantId) {
+            // Super admin uses master database
+            const masterConn = await getMasterConnection(configService);
+            const authSchema = configService.get<string>('DB_SCHEMA_AUTH') || 'auth';
+            
+            // Create a new DataSource for the auth schema in master database
+            const options: DataSourceOptions = {
+                type: 'postgres',
+                host: configService.get<string>('DB_HOST', {infer: true})!,
+                port: parseInt(configService.get<string>('DB_PORT', {infer: true})!),
+                username: configService.get<string>('DB_USERNAME', {infer: true})!,
+                password: configService.get<string>('DB_PASSWORD', {infer: true})!,
+                database: configService.get<string>('DB_NAME', {infer: true})!,
+                schema: schema === 'auth' ? authSchema : schema,
+                entities: [AuthToken],
+                synchronize: true, // disable in production
+            };
+
+            const dataSource = new DataSource(options);
+            await dataSource.initialize();
+            
+            // Ensure schema exists
+            if (schema === 'auth' && authSchema && authSchema !== 'public') {
+                await dataSource.query(`CREATE SCHEMA IF NOT EXISTS "${authSchema}"`);
+            }
+            
+            tenantConnections.set(cacheKey, dataSource);
+            return dataSource;
+        }
+
         const tenantInfo = await getTenantInfoFromMasterDB(tenantId, configService);
         if (!tenantInfo) {
             throw new Error(`Tenant with ID ${tenantId} not found in master database`);

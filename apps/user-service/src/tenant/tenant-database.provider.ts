@@ -18,6 +18,110 @@ export const createTenantConnection = (configService: ConfigService) => {
             return existing;
         }
 
+        // Check if this is the super admin tenant ID - use master database
+        const superAdminTenantId = configService.get<string>('SUPER_ADMIN_TENANT_ID') || 
+                                   configService.get<string>('superAdminTenantId') ||
+                                   '9923a60e-1049-412c-a67c-386157b63ed8';
+        
+        if (tenantId === superAdminTenantId) {
+            // Super admin uses master database
+            const masterConn = await getMasterConnection(configService);
+            const userSchema = configService.get<string>('DB_SCHEMA_USER') || 'user';
+            
+            // Create a new DataSource for the user schema in master database
+        const options: DataSourceOptions = {
+            type: 'postgres',
+            host: configService.get<string>('DB_HOST', {infer: true})!,
+            port: parseInt(configService.get<string>('DB_PORT', {infer: true})!),
+            username: configService.get<string>('DB_USERNAME', {infer: true})!,
+            password: configService.get<string>('DB_PASSWORD', {infer: true})!,
+            database: configService.get<string>('DB_NAME', {infer: true})!,
+            schema: schema === 'user' ? userSchema : schema,
+            entities: [User, Role, Permission, EndpointPermission],
+            synchronize: false, // Disable synchronize - tables are managed by admin-service
+        };
+
+        const dataSource = new DataSource(options);
+        
+        // Ensure schema exists BEFORE initializing
+        if (schema === 'user' && userSchema && userSchema !== 'public') {
+            // Create a temporary connection to create schema
+            const tempConn = new DataSource({
+                ...options,
+                entities: [],
+            });
+            await tempConn.initialize();
+            await tempConn.query(`CREATE SCHEMA IF NOT EXISTS "${userSchema}"`);
+            await tempConn.destroy();
+        }
+        
+        await dataSource.initialize();
+
+        // Clean up any permissions with null names BEFORE any operations
+        // This prevents "column contains null values" error
+        try {
+            const tableExists = await dataSource.query(`
+                SELECT EXISTS (
+                    SELECT FROM information_schema.tables 
+                    WHERE table_schema = $1 
+                    AND table_name = 'permissions'
+                );
+            `, [userSchema]);
+            
+            if (tableExists[0]?.exists) {
+                // Drop constraint temporarily to allow cleanup
+                try {
+                    await dataSource.query(`
+                        ALTER TABLE "${userSchema}"."permissions" 
+                        DROP CONSTRAINT IF EXISTS permissions_name_not_null;
+                    `);
+                } catch (e) {
+                    // Ignore if constraint doesn't exist
+                }
+                
+                // Delete null/empty permissions
+                const deleteResult = await dataSource.query(`
+                    DELETE FROM "${userSchema}"."permissions" 
+                    WHERE name IS NULL OR name = '' OR TRIM(COALESCE(name, '')) = '';
+                `);
+                
+                if (deleteResult && deleteResult.length > 0) {
+                    console.log(`🧹 Cleaned up ${deleteResult.length} invalid permissions`);
+                }
+                
+                // Remove orphaned references
+                await dataSource.query(`
+                    DELETE FROM "${userSchema}"."user_permissions" 
+                    WHERE permission_id NOT IN (SELECT id FROM "${userSchema}"."permissions");
+                `);
+                
+                await dataSource.query(`
+                    DELETE FROM "${userSchema}"."role_permissions" 
+                    WHERE permission_id NOT IN (SELECT id FROM "${userSchema}"."permissions");
+                `);
+                
+                // Re-add constraint if table has data
+                try {
+                    await dataSource.query(`
+                        ALTER TABLE "${userSchema}"."permissions" 
+                        ADD CONSTRAINT permissions_name_not_null CHECK (name IS NOT NULL AND name != '');
+                    `);
+                } catch (e) {
+                    if (!e.message.includes('already exists') && !e.message.includes('duplicate')) {
+                        // Only log, don't fail - constraint might already exist
+                        console.log(`ℹ️  Constraint already exists or table is empty`);
+                    }
+                }
+            }
+        } catch (e) {
+            // Log but don't fail - table might not exist yet
+            console.log(`ℹ️  Cleanup skipped: ${e.message}`);
+        }
+
+            tenantConnections.set(cacheKey, dataSource);
+            return dataSource;
+        }
+
         const tenantInfo = await getTenantInfoFromMasterDB(tenantId, configService);
         if (!tenantInfo) {
             throw new Error(`Tenant with ID ${tenantId} not found in master database`);
@@ -34,17 +138,84 @@ export const createTenantConnection = (configService: ConfigService) => {
             database: tenantInfo.db_name,
             schema,
             entities: [User, Role, Permission, EndpointPermission],
-            synchronize: true, // disable in production
+            synchronize: false, // Disable synchronize - tables are managed by admin-service
         };
 
         try {
             const dataSource = new DataSource(options);
-            await dataSource.initialize();
-
-            // Ensure user schema exists
+            
+            // Ensure user schema exists BEFORE initializing
             const userSchema = configService.get<string>('DB_SCHEMA_USER')!;
             if (userSchema && userSchema !== 'public') {
-                await dataSource.query(`CREATE SCHEMA IF NOT EXISTS "${userSchema}"`);
+                // Create a temporary connection to create schema
+                const tempConn = new DataSource({
+                    ...options,
+                    entities: [],
+                });
+                await tempConn.initialize();
+                await tempConn.query(`CREATE SCHEMA IF NOT EXISTS "${userSchema}"`);
+                await tempConn.destroy();
+            }
+            
+            await dataSource.initialize();
+
+            // Clean up any permissions with null names BEFORE any operations
+            try {
+                const tableExists = await dataSource.query(`
+                    SELECT EXISTS (
+                        SELECT FROM information_schema.tables 
+                        WHERE table_schema = $1 
+                        AND table_name = 'permissions'
+                    );
+                `, [userSchema]);
+                
+                if (tableExists[0]?.exists) {
+                    // Drop constraint temporarily to allow cleanup
+                    try {
+                        await dataSource.query(`
+                            ALTER TABLE "${userSchema}"."permissions" 
+                            DROP CONSTRAINT IF EXISTS permissions_name_not_null;
+                        `);
+                    } catch (e) {
+                        // Ignore if constraint doesn't exist
+                    }
+                    
+                    // Delete null/empty permissions
+                    const deleteResult = await dataSource.query(`
+                        DELETE FROM "${userSchema}"."permissions" 
+                        WHERE name IS NULL OR name = '' OR TRIM(COALESCE(name, '')) = '';
+                    `);
+                    
+                    if (deleteResult && deleteResult.length > 0) {
+                        console.log(`🧹 Cleaned up ${deleteResult.length} invalid permissions from tenant ${tenantId}`);
+                    }
+                    
+                    // Remove orphaned references
+                    await dataSource.query(`
+                        DELETE FROM "${userSchema}"."user_permissions" 
+                        WHERE permission_id NOT IN (SELECT id FROM "${userSchema}"."permissions");
+                    `);
+                    
+                    await dataSource.query(`
+                        DELETE FROM "${userSchema}"."role_permissions" 
+                        WHERE permission_id NOT IN (SELECT id FROM "${userSchema}"."permissions");
+                    `);
+                    
+                    // Re-add constraint
+                    try {
+                        await dataSource.query(`
+                            ALTER TABLE "${userSchema}"."permissions" 
+                            ADD CONSTRAINT permissions_name_not_null CHECK (name IS NOT NULL AND name != '');
+                        `);
+                    } catch (e) {
+                        if (!e.message.includes('already exists') && !e.message.includes('duplicate')) {
+                            console.log(`ℹ️  Constraint already exists or table is empty`);
+                        }
+                    }
+                }
+            } catch (e) {
+                // Log but don't fail - table might not exist yet
+                console.log(`ℹ️  Cleanup skipped for tenant ${tenantId}: ${e.message}`);
             }
 
             tenantConnections.set(cacheKey, dataSource);

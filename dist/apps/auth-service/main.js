@@ -221,6 +221,31 @@ const createTenantConnection = (configService) => {
                 await existing.initialize();
             return existing;
         }
+        const superAdminTenantId = configService.get('SUPER_ADMIN_TENANT_ID') ||
+            configService.get('superAdminTenantId') ||
+            '9923a60e-1049-412c-a67c-386157b63ed8';
+        if (tenantId === superAdminTenantId) {
+            const masterConn = await getMasterConnection(configService);
+            const authSchema = configService.get('DB_SCHEMA_AUTH') || 'auth';
+            const options = {
+                type: 'postgres',
+                host: configService.get('DB_HOST', { infer: true }),
+                port: parseInt(configService.get('DB_PORT', { infer: true })),
+                username: configService.get('DB_USERNAME', { infer: true }),
+                password: configService.get('DB_PASSWORD', { infer: true }),
+                database: configService.get('DB_NAME', { infer: true }),
+                schema: schema === 'auth' ? authSchema : schema,
+                entities: [auth_token_1.AuthToken],
+                synchronize: true,
+            };
+            const dataSource = new typeorm_1.DataSource(options);
+            await dataSource.initialize();
+            if (schema === 'auth' && authSchema && authSchema !== 'public') {
+                await dataSource.query(`CREATE SCHEMA IF NOT EXISTS "${authSchema}"`);
+            }
+            tenantConnections.set(cacheKey, dataSource);
+            return dataSource;
+        }
         const tenantInfo = await getTenantInfoFromMasterDB(tenantId, configService);
         if (!tenantInfo) {
             throw new Error(`Tenant with ID ${tenantId} not found in master database`);
@@ -270,12 +295,15 @@ async function getMasterConnection(configService) {
 }
 async function getTenantInfoFromMasterDB(tenantId, configService) {
     const masterConn = await getMasterConnection(configService);
-    const result = await masterConn.query(`SELECT db_name, db_username, db_password, schemas, status
+    const result = await masterConn.query(`SELECT db_name, db_username, db_password, schemas, status, is_deleted
                                            FROM admin.tenants
                                            WHERE id = $1`, [tenantId]);
     if (result.length === 0)
         return null;
     const tenant = result[0];
+    if (tenant.is_deleted === true) {
+        throw new Error(`Tenant has been deleted. Please contact administrator.`);
+    }
     if (tenant.status !== 'ACTIVE') {
         throw new Error(`Tenant is suspended (status: ${tenant.status}). Please contact administrator.`);
     }
@@ -707,14 +735,13 @@ let AuthService = class AuthService {
                 sub: user.id,
                 iss: 'event-core',
                 aud: tenantId,
-                exp: now + expiresInSeconds,
                 iat: now,
                 userId: user.id,
                 tenantId: tenantId,
                 email: user.email,
                 roles: userRolesAndPermissions.roles.map((r) => r.name),
-                permissions: userRolesAndPermissions.permissions,
-                scope: userRolesAndPermissions.permissions.join(' '),
+                permissions: userRolesAndPermissions.permissions.map((p) => p.name),
+                scope: userRolesAndPermissions.permissions.map((p) => p.name).join(' '),
             };
             const accessToken = this.jwtService.sign(payload, { expiresIn });
             const expiresAt = new Date();
@@ -752,7 +779,8 @@ let AuthService = class AuthService {
                     description: r.description,
                 })),
                 permissions: userRolesAndPermissions.permissions.map((p) => ({
-                    name: p,
+                    id: p.id,
+                    name: p.name,
                 })),
             };
         }
@@ -763,34 +791,39 @@ let AuthService = class AuthService {
     async getUserRolesAndPermissions(tenantId, userId) {
         try {
             const userConn = await this.tenantConnectionFactory(tenantId, 'user');
+            const userSchema = this.configService.get('DB_SCHEMA_USER') || 'user';
             const roles = await userConn.query(`
                 SELECT DISTINCT r.id, r.name, r.description
-                FROM "user"."user_roles" ur
-                JOIN "user"."roles" r ON r.id = ur.role_id
+                FROM "${userSchema}"."user_roles" ur
+                JOIN "${userSchema}"."roles" r ON r.id = ur.role_id
                 WHERE ur.user_id = $1
                 ORDER BY r.name
             `, [userId]);
             const allPermissions = await userConn.query(`
                 -- Permissions from roles
-                SELECT DISTINCT p.name
-                FROM "user"."user_roles" ur
-                JOIN "user"."role_permissions" rp ON rp.role_id = ur.role_id
-                JOIN "user"."permissions" p ON p.id = rp.permission_id
+                SELECT DISTINCT p.id, p.name
+                FROM "${userSchema}"."user_roles" ur
+                JOIN "${userSchema}"."role_permissions" rp ON rp.role_id = ur.role_id
+                JOIN "${userSchema}"."permissions" p ON p.id = rp.permission_id
                 WHERE ur.user_id = $1
+                AND p.name IS NOT NULL
+                AND p.name != ''
                 
                 UNION
                 
                 -- Direct user permissions
-                SELECT DISTINCT p.name
-                FROM "user"."user_permissions" up
-                JOIN "user"."permissions" p ON p.id = up.permission_id
+                SELECT DISTINCT p.id, p.name
+                FROM "${userSchema}"."user_permissions" up
+                JOIN "${userSchema}"."permissions" p ON p.id = up.permission_id
                 WHERE up.user_id = $1
+                AND p.name IS NOT NULL
+                AND p.name != ''
                 
                 ORDER BY name
             `, [userId]);
             return {
                 roles: roles || [],
-                permissions: allPermissions.map((row) => row.name) || [],
+                permissions: allPermissions || [],
             };
         }
         catch (error) {
@@ -823,7 +856,8 @@ let AuthService = class AuthService {
     async changePassword(tenantId, userId, currentPassword, newPassword) {
         try {
             const userConn = await this.tenantConnectionFactory(tenantId, 'user');
-            const user = await userConn.query(`SELECT id, password, is_first_login FROM "user"."users" WHERE id = $1`, [userId]);
+            const userSchema = this.configService.get('DB_SCHEMA_USER') || 'user';
+            const user = await userConn.query(`SELECT id, password, is_first_login FROM "${userSchema}"."users" WHERE id = $1`, [userId]);
             if (!user || user.length === 0) {
                 throw new common_1.HttpException('User not found', common_1.HttpStatus.NOT_FOUND);
             }
@@ -835,7 +869,7 @@ let AuthService = class AuthService {
                 }
             }
             const hashedPassword = await bcrypt.hash(newPassword, 10);
-            await userConn.query(`UPDATE "user"."users" 
+            await userConn.query(`UPDATE "${userSchema}"."users" 
                  SET password = $1, 
                      is_first_login = false, 
                      password_changed_at = CURRENT_TIMESTAMP 

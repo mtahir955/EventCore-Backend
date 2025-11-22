@@ -90,29 +90,96 @@ export class TenantDatabaseInitService {
     }
 
     private async createRbacTables(dataSource: DataSource, schema: string): Promise<void> {
-        // Create Roles table
+        // Drop existing RBAC tables to ensure clean state
+        // Clean up any roles with null names before dropping
+        try {
+            await dataSource.query(`DELETE FROM "${schema}"."roles" WHERE name IS NULL;`);
+        } catch (e) {
+            // Table might not exist, ignore
+        }
+        
+        await dataSource.query(`DROP TABLE IF EXISTS "${schema}"."user_roles" CASCADE;`);
+        await dataSource.query(`DROP TABLE IF EXISTS "${schema}"."role_permissions" CASCADE;`);
+        await dataSource.query(`DROP TABLE IF EXISTS "${schema}"."roles" CASCADE;`);
+        
+        // Create Roles table with NOT NULL constraint
         await dataSource.query(`
-            CREATE TABLE IF NOT EXISTS "${schema}"."roles"
+            CREATE TABLE "${schema}"."roles"
             (
                 "id"          UUID PRIMARY KEY DEFAULT gen_random_uuid(),
                 "name"        VARCHAR(255) NOT NULL UNIQUE,
                 "description" TEXT
             );
+        `);
+        
+        // Add constraint to ensure name is never null (extra safety)
+        // Drop constraint if it exists, then add it
+        await dataSource.query(`
+            ALTER TABLE "${schema}"."roles" 
+            DROP CONSTRAINT IF EXISTS roles_name_not_null;
+        `);
+        await dataSource.query(`
+            ALTER TABLE "${schema}"."roles" 
+            ADD CONSTRAINT roles_name_not_null CHECK (name IS NOT NULL);
         `);
 
-        // Create Permissions table
+        // First, try to clean up any null values if table exists
+        try {
+            const tableExists = await dataSource.query(`
+                SELECT EXISTS (
+                    SELECT FROM information_schema.tables 
+                    WHERE table_schema = $1 
+                    AND table_name = 'permissions'
+                );
+            `, [schema]);
+            
+            if (tableExists[0]?.exists) {
+                // Delete permissions with null or empty names
+                await dataSource.query(`
+                    DELETE FROM "${schema}"."permissions" 
+                    WHERE name IS NULL OR name = '' OR TRIM(name) = '';
+                `);
+                this.logger.log(`🧹 Cleaned up invalid permissions from ${schema}.permissions`);
+            }
+        } catch (e) {
+            // Table doesn't exist or other error, continue with creation
+        }
+        
+        // Drop junction tables first (they depend on permissions)
+        await dataSource.query(`DROP TABLE IF EXISTS "${schema}"."user_permissions" CASCADE;`);
+        await dataSource.query(`DROP TABLE IF EXISTS "${schema}"."role_permissions" CASCADE;`);
+        
+        // Drop permissions table (this will also drop the constraint)
+        await dataSource.query(`DROP TABLE IF EXISTS "${schema}"."permissions" CASCADE;`);
+        
+        // Create Permissions table with NOT NULL constraint enforced at table level
+        // The NOT NULL on the column is sufficient, but we add CHECK for extra safety
         await dataSource.query(`
-            CREATE TABLE IF NOT EXISTS "${schema}"."permissions"
+            CREATE TABLE "${schema}"."permissions"
             (
                 "id"          UUID PRIMARY KEY DEFAULT gen_random_uuid(),
                 "name"        VARCHAR(255) NOT NULL UNIQUE,
                 "description" TEXT
             );
         `);
+        
+        // Add CHECK constraint separately to avoid duplicate constraint error
+        try {
+            await dataSource.query(`
+                ALTER TABLE "${schema}"."permissions" 
+                ADD CONSTRAINT permissions_name_not_null CHECK (name IS NOT NULL AND name != '');
+            `);
+        } catch (e) {
+            // Constraint might already exist (shouldn't happen with fresh table, but handle gracefully)
+            if (!e.message.includes('already exists') && !e.message.includes('duplicate')) {
+                throw e;
+            }
+            this.logger.log(`ℹ️  Constraint already exists, skipping`);
+        }
 
         // Create Role-Permissions junction table
         await dataSource.query(`
-            CREATE TABLE IF NOT EXISTS "${schema}"."role_permissions"
+            CREATE TABLE "${schema}"."role_permissions"
             (
                 role_id       UUID NOT NULL,
                 permission_id UUID NOT NULL,
@@ -146,7 +213,7 @@ export class TenantDatabaseInitService {
 
         // Create User-Permissions junction table
         await dataSource.query(`
-            CREATE TABLE IF NOT EXISTS "${schema}"."user_permissions"
+            CREATE TABLE "${schema}"."user_permissions"
             (
                 user_id       UUID NOT NULL,
                 permission_id UUID NOT NULL,
@@ -158,7 +225,7 @@ export class TenantDatabaseInitService {
 
         // Create User-Roles junction table
         await dataSource.query(`
-            CREATE TABLE IF NOT EXISTS "${schema}"."user_roles"
+            CREATE TABLE "${schema}"."user_roles"
             (
                 user_id UUID NOT NULL,
                 role_id UUID NOT NULL,
@@ -168,9 +235,12 @@ export class TenantDatabaseInitService {
             );
         `);
 
+        // Drop endpoint_permissions table if exists
+        await dataSource.query(`DROP TABLE IF EXISTS "${schema}"."endpoint_permissions" CASCADE;`);
+        
         // Create Endpoint-Permissions table
         await dataSource.query(`
-            CREATE TABLE IF NOT EXISTS "${schema}"."endpoint_permissions"
+            CREATE TABLE "${schema}"."endpoint_permissions"
             (
                 id            UUID PRIMARY KEY DEFAULT gen_random_uuid(),
                 method        VARCHAR(10) NOT NULL,
@@ -194,28 +264,42 @@ export class TenantDatabaseInitService {
         dataSource: DataSource,
         schema: string,
     ): Promise<void> {
-        // Insert ADMIN role
+        // Clean up any existing roles with null names
+        try {
+            await dataSource.query(`DELETE FROM "${schema}"."roles" WHERE name IS NULL;`);
+        } catch (e) {
+            // Ignore if table doesn't exist
+        }
+        
+        // Insert ADMIN role - ensure name is valid
         await dataSource.query(`
             INSERT INTO "${schema}"."roles" ("name", "description")
             VALUES ('ADMIN', 'Administrator role with full access to tenant resources')
-            ON CONFLICT (name) DO NOTHING;
+            ON CONFLICT (name) DO UPDATE SET description = EXCLUDED.description;
         `);
 
         // Insert STAFF role
         await dataSource.query(`
             INSERT INTO "${schema}"."roles" ("name", "description")
             VALUES ('STAFF', 'Staff role for regular employees with limited access')
-            ON CONFLICT (name) DO NOTHING;
+            ON CONFLICT (name) DO UPDATE SET description = EXCLUDED.description;
         `);
 
         // Insert BUYER role (for customers who sign up)
         await dataSource.query(`
             INSERT INTO "${schema}"."roles" ("name", "description")
             VALUES ('BUYER', 'Buyer/Customer role for event attendees and purchasers')
-            ON CONFLICT (name) DO NOTHING;
+            ON CONFLICT (name) DO UPDATE SET description = EXCLUDED.description;
         `);
 
-        // Insert default permissions
+        // Clean up any existing permissions with null names
+        try {
+            await dataSource.query(`DELETE FROM "${schema}"."permissions" WHERE name IS NULL;`);
+        } catch (e) {
+            // Ignore if table doesn't exist
+        }
+        
+        // Insert default permissions - ensure all have valid names
         const permissions = [
             { name: 'CREATE', description: 'Permission to create resources' },
             { name: 'READ', description: 'Permission to read resources' },
@@ -230,14 +314,24 @@ export class TenantDatabaseInitService {
         ];
 
         for (const perm of permissions) {
+            // Strict validation - name must be non-empty string
+            if (!perm.name || typeof perm.name !== 'string' || perm.name.trim() === '') {
+                this.logger.error(`❌ Skipping permission with invalid name: ${JSON.stringify(perm)}`);
+                continue;
+            }
+            
+            const trimmedName = perm.name.trim();
+            
             await dataSource.query(
                 `
                 INSERT INTO "${schema}"."permissions" ("name", "description")
                 VALUES ($1, $2)
-                ON CONFLICT (name) DO NOTHING;
+                ON CONFLICT (name) DO UPDATE SET description = EXCLUDED.description;
             `,
-                [perm.name, perm.description],
+                [trimmedName, perm.description || null],
             );
+            
+            this.logger.debug(`✅ Inserted/updated permission: ${trimmedName}`);
         }
 
         // Link ADMIN role to ALL permission

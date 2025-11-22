@@ -596,6 +596,7 @@ let UserService = class UserService {
     async linkRole(tenantId, userId, roleId) {
         try {
             const conn = await this.tenantConnectionFactory(tenantId, 'user');
+            const userSchema = this.configService.get('DB_SCHEMA_USER') || 'user';
             const userRepo = conn.getRepository(user_entity_1.User);
             const roleRepo = conn.getRepository(role_entity_1.Role);
             const user = await userRepo.findOne({
@@ -613,11 +614,37 @@ let UserService = class UserService {
             if (isAlreadyLinked) {
                 throw new common_1.HttpException('Role is already linked to this user', common_1.HttpStatus.CONFLICT);
             }
+            const rolePermissions = await conn.query(`
+                SELECT COUNT(*) as count
+                FROM "${userSchema}"."role_permissions"
+                WHERE role_id = $1
+            `, [roleId]);
+            if (parseInt(rolePermissions[0]?.count || '0') === 0) {
+                throw new common_1.HttpException(`Role "${role.name}" must have at least one permission before it can be assigned to users`, common_1.HttpStatus.BAD_REQUEST);
+            }
             if (!user.roles) {
                 user.roles = [];
             }
             user.roles.push(role);
-            const updatedUser = await userRepo.save(user);
+            await userRepo.save(user);
+            await conn.query(`
+                INSERT INTO "${userSchema}"."user_permissions" ("user_id", "permission_id")
+                SELECT $1, rp.permission_id
+                FROM "${userSchema}"."role_permissions" rp
+                WHERE rp.role_id = $2
+                AND NOT EXISTS (
+                    SELECT 1
+                    FROM "${userSchema}"."user_permissions" up
+                    WHERE up.user_id = $1 AND up.permission_id = rp.permission_id
+                )
+            `, [userId, roleId]);
+            const updatedUser = await userRepo.findOne({
+                where: { id: userId },
+                relations: ['roles'],
+            });
+            if (!updatedUser) {
+                throw new common_1.NotFoundException(`User with ID ${userId} not found after role assignment`);
+            }
             updatedUser.password = '****';
             return updatedUser;
         }
@@ -2940,6 +2967,85 @@ const createTenantConnection = (configService) => {
                 await existing.initialize();
             return existing;
         }
+        const superAdminTenantId = configService.get('SUPER_ADMIN_TENANT_ID') ||
+            configService.get('superAdminTenantId') ||
+            '9923a60e-1049-412c-a67c-386157b63ed8';
+        if (tenantId === superAdminTenantId) {
+            const masterConn = await getMasterConnection(configService);
+            const userSchema = configService.get('DB_SCHEMA_USER') || 'user';
+            const options = {
+                type: 'postgres',
+                host: configService.get('DB_HOST', { infer: true }),
+                port: parseInt(configService.get('DB_PORT', { infer: true })),
+                username: configService.get('DB_USERNAME', { infer: true }),
+                password: configService.get('DB_PASSWORD', { infer: true }),
+                database: configService.get('DB_NAME', { infer: true }),
+                schema: schema === 'user' ? userSchema : schema,
+                entities: [user_entity_1.User, role_entity_1.Role, permission_entity_1.Permission, endpoint_permission_entity_1.EndpointPermission],
+                synchronize: false,
+            };
+            const dataSource = new typeorm_1.DataSource(options);
+            if (schema === 'user' && userSchema && userSchema !== 'public') {
+                const tempConn = new typeorm_1.DataSource({
+                    ...options,
+                    entities: [],
+                });
+                await tempConn.initialize();
+                await tempConn.query(`CREATE SCHEMA IF NOT EXISTS "${userSchema}"`);
+                await tempConn.destroy();
+            }
+            await dataSource.initialize();
+            try {
+                const tableExists = await dataSource.query(`
+                SELECT EXISTS (
+                    SELECT FROM information_schema.tables 
+                    WHERE table_schema = $1 
+                    AND table_name = 'permissions'
+                );
+            `, [userSchema]);
+                if (tableExists[0]?.exists) {
+                    try {
+                        await dataSource.query(`
+                        ALTER TABLE "${userSchema}"."permissions" 
+                        DROP CONSTRAINT IF EXISTS permissions_name_not_null;
+                    `);
+                    }
+                    catch (e) {
+                    }
+                    const deleteResult = await dataSource.query(`
+                    DELETE FROM "${userSchema}"."permissions" 
+                    WHERE name IS NULL OR name = '' OR TRIM(COALESCE(name, '')) = '';
+                `);
+                    if (deleteResult && deleteResult.length > 0) {
+                        console.log(`🧹 Cleaned up ${deleteResult.length} invalid permissions`);
+                    }
+                    await dataSource.query(`
+                    DELETE FROM "${userSchema}"."user_permissions" 
+                    WHERE permission_id NOT IN (SELECT id FROM "${userSchema}"."permissions");
+                `);
+                    await dataSource.query(`
+                    DELETE FROM "${userSchema}"."role_permissions" 
+                    WHERE permission_id NOT IN (SELECT id FROM "${userSchema}"."permissions");
+                `);
+                    try {
+                        await dataSource.query(`
+                        ALTER TABLE "${userSchema}"."permissions" 
+                        ADD CONSTRAINT permissions_name_not_null CHECK (name IS NOT NULL AND name != '');
+                    `);
+                    }
+                    catch (e) {
+                        if (!e.message.includes('already exists') && !e.message.includes('duplicate')) {
+                            console.log(`ℹ️  Constraint already exists or table is empty`);
+                        }
+                    }
+                }
+            }
+            catch (e) {
+                console.log(`ℹ️  Cleanup skipped: ${e.message}`);
+            }
+            tenantConnections.set(cacheKey, dataSource);
+            return dataSource;
+        }
         const tenantInfo = await getTenantInfoFromMasterDB(tenantId, configService);
         if (!tenantInfo) {
             throw new Error(`Tenant with ID ${tenantId} not found in master database`);
@@ -2953,14 +3059,68 @@ const createTenantConnection = (configService) => {
             database: tenantInfo.db_name,
             schema,
             entities: [user_entity_1.User, role_entity_1.Role, permission_entity_1.Permission, endpoint_permission_entity_1.EndpointPermission],
-            synchronize: true,
+            synchronize: false,
         };
         try {
             const dataSource = new typeorm_1.DataSource(options);
-            await dataSource.initialize();
             const userSchema = configService.get('DB_SCHEMA_USER');
             if (userSchema && userSchema !== 'public') {
-                await dataSource.query(`CREATE SCHEMA IF NOT EXISTS "${userSchema}"`);
+                const tempConn = new typeorm_1.DataSource({
+                    ...options,
+                    entities: [],
+                });
+                await tempConn.initialize();
+                await tempConn.query(`CREATE SCHEMA IF NOT EXISTS "${userSchema}"`);
+                await tempConn.destroy();
+            }
+            await dataSource.initialize();
+            try {
+                const tableExists = await dataSource.query(`
+                    SELECT EXISTS (
+                        SELECT FROM information_schema.tables 
+                        WHERE table_schema = $1 
+                        AND table_name = 'permissions'
+                    );
+                `, [userSchema]);
+                if (tableExists[0]?.exists) {
+                    try {
+                        await dataSource.query(`
+                            ALTER TABLE "${userSchema}"."permissions" 
+                            DROP CONSTRAINT IF EXISTS permissions_name_not_null;
+                        `);
+                    }
+                    catch (e) {
+                    }
+                    const deleteResult = await dataSource.query(`
+                        DELETE FROM "${userSchema}"."permissions" 
+                        WHERE name IS NULL OR name = '' OR TRIM(COALESCE(name, '')) = '';
+                    `);
+                    if (deleteResult && deleteResult.length > 0) {
+                        console.log(`🧹 Cleaned up ${deleteResult.length} invalid permissions from tenant ${tenantId}`);
+                    }
+                    await dataSource.query(`
+                        DELETE FROM "${userSchema}"."user_permissions" 
+                        WHERE permission_id NOT IN (SELECT id FROM "${userSchema}"."permissions");
+                    `);
+                    await dataSource.query(`
+                        DELETE FROM "${userSchema}"."role_permissions" 
+                        WHERE permission_id NOT IN (SELECT id FROM "${userSchema}"."permissions");
+                    `);
+                    try {
+                        await dataSource.query(`
+                            ALTER TABLE "${userSchema}"."permissions" 
+                            ADD CONSTRAINT permissions_name_not_null CHECK (name IS NOT NULL AND name != '');
+                        `);
+                    }
+                    catch (e) {
+                        if (!e.message.includes('already exists') && !e.message.includes('duplicate')) {
+                            console.log(`ℹ️  Constraint already exists or table is empty`);
+                        }
+                    }
+                }
+            }
+            catch (e) {
+                console.log(`ℹ️  Cleanup skipped for tenant ${tenantId}: ${e.message}`);
             }
             tenantConnections.set(cacheKey, dataSource);
             return dataSource;
@@ -2990,12 +3150,15 @@ async function getMasterConnection(configService) {
 }
 async function getTenantInfoFromMasterDB(tenantId, configService) {
     const masterConn = await getMasterConnection(configService);
-    const result = await masterConn.query(`SELECT db_name, db_username, db_password, schemas, status
+    const result = await masterConn.query(`SELECT db_name, db_username, db_password, schemas, status, is_deleted
                                            FROM admin.tenants
                                            WHERE id = $1`, [tenantId]);
     if (result.length === 0)
         return null;
     const tenant = result[0];
+    if (tenant.is_deleted === true) {
+        throw new Error(`Tenant has been deleted. Please contact administrator.`);
+    }
     if (tenant.status !== 'ACTIVE') {
         throw new Error(`Tenant is suspended (status: ${tenant.status}). Please contact administrator.`);
     }
@@ -3147,19 +3310,22 @@ var __param = (this && this.__param) || function (paramIndex, decorator) {
     return function (target, key) { decorator(target, key, paramIndex); }
 };
 var PermissionGuard_1;
-var _a;
+var _a, _b;
 Object.defineProperty(exports, "__esModule", ({ value: true }));
 exports.PermissionGuard = void 0;
 const common_1 = __webpack_require__(1);
 const core_1 = __webpack_require__(2);
+const config_1 = __webpack_require__(4);
 const permission_decorator_1 = __webpack_require__(22);
 const guard_decorator_1 = __webpack_require__(19);
 let PermissionGuard = PermissionGuard_1 = class PermissionGuard {
     reflector;
+    configService;
     tenantConnectionFactory;
     logger = new common_1.Logger(PermissionGuard_1.name);
-    constructor(reflector, tenantConnectionFactory) {
+    constructor(reflector, configService, tenantConnectionFactory) {
         this.reflector = reflector;
+        this.configService = configService;
         this.tenantConnectionFactory = tenantConnectionFactory;
     }
     async canActivate(context) {
@@ -3225,21 +3391,26 @@ let PermissionGuard = PermissionGuard_1 = class PermissionGuard {
     async getUserPermissions(tenantId, userId) {
         try {
             const conn = await this.tenantConnectionFactory(tenantId, 'user');
+            const userSchema = this.configService.get('DB_SCHEMA_USER') || 'user';
             const allPermissionsResult = await conn.query(`
                 -- Permissions from roles
                 SELECT DISTINCT p.name
-                FROM "user"."user_roles" ur
-                JOIN "user"."role_permissions" rp ON rp.role_id = ur.role_id
-                JOIN "user"."permissions" p ON p.id = rp.permission_id
+                FROM "${userSchema}"."user_roles" ur
+                JOIN "${userSchema}"."role_permissions" rp ON rp.role_id = ur.role_id
+                JOIN "${userSchema}"."permissions" p ON p.id = rp.permission_id
                 WHERE ur.user_id = $1
+                AND p.name IS NOT NULL
+                AND p.name != ''
                 
                 UNION
                 
                 -- Direct user permissions
                 SELECT DISTINCT p.name
-                FROM "user"."user_permissions" up
-                JOIN "user"."permissions" p ON p.id = up.permission_id
+                FROM "${userSchema}"."user_permissions" up
+                JOIN "${userSchema}"."permissions" p ON p.id = up.permission_id
                 WHERE up.user_id = $1
+                AND p.name IS NOT NULL
+                AND p.name != ''
                 
                 ORDER BY name
             `, [userId]);
@@ -3258,8 +3429,8 @@ let PermissionGuard = PermissionGuard_1 = class PermissionGuard {
 exports.PermissionGuard = PermissionGuard;
 exports.PermissionGuard = PermissionGuard = PermissionGuard_1 = __decorate([
     (0, common_1.Injectable)(),
-    __param(1, (0, common_1.Inject)('TENANT_CONNECTION_FACTORY')),
-    __metadata("design:paramtypes", [typeof (_a = typeof core_1.Reflector !== "undefined" && core_1.Reflector) === "function" ? _a : Object, Function])
+    __param(2, (0, common_1.Inject)('TENANT_CONNECTION_FACTORY')),
+    __metadata("design:paramtypes", [typeof (_a = typeof core_1.Reflector !== "undefined" && core_1.Reflector) === "function" ? _a : Object, typeof (_b = typeof config_1.ConfigService !== "undefined" && config_1.ConfigService) === "function" ? _b : Object, Function])
 ], PermissionGuard);
 
 

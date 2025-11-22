@@ -229,6 +229,7 @@ let Tenant = class Tenant {
     notes;
     tags;
     status;
+    isDeleted;
     createdBy;
     updatedBy;
     createdAt;
@@ -407,6 +408,10 @@ __decorate([
     (0, typeorm_1.Column)({ type: 'enum', enum: TenantStatus, default: TenantStatus.ACTIVE, name: 'status' }),
     __metadata("design:type", String)
 ], Tenant.prototype, "status", void 0);
+__decorate([
+    (0, typeorm_1.Column)({ default: false, name: 'is_deleted' }),
+    __metadata("design:type", Boolean)
+], Tenant.prototype, "isDeleted", void 0);
 __decorate([
     (0, typeorm_1.Column)({ nullable: true, name: 'created_by' }),
     __metadata("design:type", String)
@@ -762,22 +767,44 @@ let TenantService = TenantService_1 = class TenantService {
         }
         return password;
     }
-    findAll() {
-        return this.tenantRepository.find();
+    findAll(includeDeleted = false) {
+        if (includeDeleted) {
+            return this.tenantRepository.find();
+        }
+        return this.tenantRepository.find({
+            where: { isDeleted: false },
+        });
     }
-    async findOne(id) {
-        const tenant = await this.tenantRepository.findOne({ where: { id } });
+    async findOne(id, includeDeleted = false) {
+        const where = { id };
+        if (!includeDeleted) {
+            where.isDeleted = false;
+        }
+        const tenant = await this.tenantRepository.findOne({ where });
         if (!tenant)
             throw new common_1.NotFoundException(`Tenant ${id} not found`);
         const { dbPassword: _, ...safeTenant } = tenant;
         return safeTenant;
     }
     async update(id, updateTenantDto, updatedBy) {
-        const tenant = await this.findOne(id);
+        const tenant = await this.findOne(id, false);
         Object.assign(tenant, updateTenantDto, { updatedBy });
-        return this.tenantRepository.save(tenant);
+        const updatedTenant = await this.tenantRepository.save(tenant);
+        const { dbPassword: _, ...safeTenant } = updatedTenant;
+        return safeTenant;
     }
-    async remove(id) {
+    async remove(id, deletedBy) {
+        const tenant = await this.tenantRepository.findOne({ where: { id, isDeleted: false } });
+        if (!tenant)
+            throw new common_1.NotFoundException(`Tenant ${id} not found`);
+        tenant.isDeleted = true;
+        tenant.updatedBy = deletedBy;
+        const deletedTenant = await this.tenantRepository.save(tenant);
+        this.logger.log(`✅ Tenant ${id} marked as deleted (soft delete)`);
+        const { dbPassword: _, ...safeTenant } = deletedTenant;
+        return safeTenant;
+    }
+    async hardDelete(id) {
         const tenant = await this.tenantRepository.findOne({ where: { id } });
         if (!tenant)
             throw new common_1.NotFoundException(`Tenant ${id} not found`);
@@ -792,13 +819,14 @@ let TenantService = TenantService_1 = class TenantService {
         await client.query(`DROP DATABASE IF EXISTS "${tenant.dbName}"`);
         await client.end();
         await this.tenantRepository.remove(tenant);
+        this.logger.log(`✅ Tenant ${id} permanently deleted (hard delete)`);
     }
     async suspend(id, updatedBy) {
-        const tenant = await this.tenantRepository.findOne({ where: { id } });
+        const tenant = await this.tenantRepository.findOne({ where: { id, isDeleted: false } });
         if (!tenant) {
             throw new common_1.NotFoundException(`Tenant with ID ${id} not found`);
         }
-        if (tenant.status === tenant_entity_1.TenantStatus.INACTIVE) {
+        if (tenant.status === tenant_entity_1.TenantStatus.INACTIVE || tenant.status === tenant_entity_1.TenantStatus.SUSPENDED) {
             throw new common_1.BadRequestException(`Tenant ${id} is already suspended`);
         }
         tenant.status = tenant_entity_1.TenantStatus.INACTIVE;
@@ -809,7 +837,7 @@ let TenantService = TenantService_1 = class TenantService {
         return safeTenant;
     }
     async activate(id, updatedBy) {
-        const tenant = await this.tenantRepository.findOne({ where: { id } });
+        const tenant = await this.tenantRepository.findOne({ where: { id, isDeleted: false } });
         if (!tenant) {
             throw new common_1.NotFoundException(`Tenant with ID ${id} not found`);
         }
@@ -984,8 +1012,16 @@ let TenantDatabaseInitService = TenantDatabaseInitService_1 = class TenantDataba
         this.logger.log(`✅ Schemas created: ${schemaAdmin}, ${schemaAuth}, ${schemaUser}`);
     }
     async createRbacTables(dataSource, schema) {
+        try {
+            await dataSource.query(`DELETE FROM "${schema}"."roles" WHERE name IS NULL;`);
+        }
+        catch (e) {
+        }
+        await dataSource.query(`DROP TABLE IF EXISTS "${schema}"."user_roles" CASCADE;`);
+        await dataSource.query(`DROP TABLE IF EXISTS "${schema}"."role_permissions" CASCADE;`);
+        await dataSource.query(`DROP TABLE IF EXISTS "${schema}"."roles" CASCADE;`);
         await dataSource.query(`
-            CREATE TABLE IF NOT EXISTS "${schema}"."roles"
+            CREATE TABLE "${schema}"."roles"
             (
                 "id"          UUID PRIMARY KEY DEFAULT gen_random_uuid(),
                 "name"        VARCHAR(255) NOT NULL UNIQUE,
@@ -993,15 +1029,56 @@ let TenantDatabaseInitService = TenantDatabaseInitService_1 = class TenantDataba
             );
         `);
         await dataSource.query(`
-            CREATE TABLE IF NOT EXISTS "${schema}"."permissions"
+            ALTER TABLE "${schema}"."roles" 
+            DROP CONSTRAINT IF EXISTS roles_name_not_null;
+        `);
+        await dataSource.query(`
+            ALTER TABLE "${schema}"."roles" 
+            ADD CONSTRAINT roles_name_not_null CHECK (name IS NOT NULL);
+        `);
+        try {
+            const tableExists = await dataSource.query(`
+                SELECT EXISTS (
+                    SELECT FROM information_schema.tables 
+                    WHERE table_schema = $1 
+                    AND table_name = 'permissions'
+                );
+            `, [schema]);
+            if (tableExists[0]?.exists) {
+                await dataSource.query(`
+                    DELETE FROM "${schema}"."permissions" 
+                    WHERE name IS NULL OR name = '' OR TRIM(name) = '';
+                `);
+                this.logger.log(`🧹 Cleaned up invalid permissions from ${schema}.permissions`);
+            }
+        }
+        catch (e) {
+        }
+        await dataSource.query(`DROP TABLE IF EXISTS "${schema}"."user_permissions" CASCADE;`);
+        await dataSource.query(`DROP TABLE IF EXISTS "${schema}"."role_permissions" CASCADE;`);
+        await dataSource.query(`DROP TABLE IF EXISTS "${schema}"."permissions" CASCADE;`);
+        await dataSource.query(`
+            CREATE TABLE "${schema}"."permissions"
             (
                 "id"          UUID PRIMARY KEY DEFAULT gen_random_uuid(),
                 "name"        VARCHAR(255) NOT NULL UNIQUE,
                 "description" TEXT
             );
         `);
+        try {
+            await dataSource.query(`
+                ALTER TABLE "${schema}"."permissions" 
+                ADD CONSTRAINT permissions_name_not_null CHECK (name IS NOT NULL AND name != '');
+            `);
+        }
+        catch (e) {
+            if (!e.message.includes('already exists') && !e.message.includes('duplicate')) {
+                throw e;
+            }
+            this.logger.log(`ℹ️  Constraint already exists, skipping`);
+        }
         await dataSource.query(`
-            CREATE TABLE IF NOT EXISTS "${schema}"."role_permissions"
+            CREATE TABLE "${schema}"."role_permissions"
             (
                 role_id       UUID NOT NULL,
                 permission_id UUID NOT NULL,
@@ -1031,7 +1108,7 @@ let TenantDatabaseInitService = TenantDatabaseInitService_1 = class TenantDataba
             );
         `);
         await dataSource.query(`
-            CREATE TABLE IF NOT EXISTS "${schema}"."user_permissions"
+            CREATE TABLE "${schema}"."user_permissions"
             (
                 user_id       UUID NOT NULL,
                 permission_id UUID NOT NULL,
@@ -1041,7 +1118,7 @@ let TenantDatabaseInitService = TenantDatabaseInitService_1 = class TenantDataba
             );
         `);
         await dataSource.query(`
-            CREATE TABLE IF NOT EXISTS "${schema}"."user_roles"
+            CREATE TABLE "${schema}"."user_roles"
             (
                 user_id UUID NOT NULL,
                 role_id UUID NOT NULL,
@@ -1050,8 +1127,9 @@ let TenantDatabaseInitService = TenantDatabaseInitService_1 = class TenantDataba
                 FOREIGN KEY (role_id) REFERENCES "${schema}"."roles" (id) ON DELETE CASCADE
             );
         `);
+        await dataSource.query(`DROP TABLE IF EXISTS "${schema}"."endpoint_permissions" CASCADE;`);
         await dataSource.query(`
-            CREATE TABLE IF NOT EXISTS "${schema}"."endpoint_permissions"
+            CREATE TABLE "${schema}"."endpoint_permissions"
             (
                 id            UUID PRIMARY KEY DEFAULT gen_random_uuid(),
                 method        VARCHAR(10) NOT NULL,
@@ -1070,21 +1148,31 @@ let TenantDatabaseInitService = TenantDatabaseInitService_1 = class TenantDataba
         this.logger.log(`✅ RBAC tables created in schema: ${schema}`);
     }
     async insertDefaultRolesAndPermissions(dataSource, schema) {
+        try {
+            await dataSource.query(`DELETE FROM "${schema}"."roles" WHERE name IS NULL;`);
+        }
+        catch (e) {
+        }
         await dataSource.query(`
             INSERT INTO "${schema}"."roles" ("name", "description")
             VALUES ('ADMIN', 'Administrator role with full access to tenant resources')
-            ON CONFLICT (name) DO NOTHING;
+            ON CONFLICT (name) DO UPDATE SET description = EXCLUDED.description;
         `);
         await dataSource.query(`
             INSERT INTO "${schema}"."roles" ("name", "description")
             VALUES ('STAFF', 'Staff role for regular employees with limited access')
-            ON CONFLICT (name) DO NOTHING;
+            ON CONFLICT (name) DO UPDATE SET description = EXCLUDED.description;
         `);
         await dataSource.query(`
             INSERT INTO "${schema}"."roles" ("name", "description")
             VALUES ('BUYER', 'Buyer/Customer role for event attendees and purchasers')
-            ON CONFLICT (name) DO NOTHING;
+            ON CONFLICT (name) DO UPDATE SET description = EXCLUDED.description;
         `);
+        try {
+            await dataSource.query(`DELETE FROM "${schema}"."permissions" WHERE name IS NULL;`);
+        }
+        catch (e) {
+        }
         const permissions = [
             { name: 'CREATE', description: 'Permission to create resources' },
             { name: 'READ', description: 'Permission to read resources' },
@@ -1098,11 +1186,17 @@ let TenantDatabaseInitService = TenantDatabaseInitService_1 = class TenantDataba
             { name: 'ALL', description: 'Full access to all operations' },
         ];
         for (const perm of permissions) {
+            if (!perm.name || typeof perm.name !== 'string' || perm.name.trim() === '') {
+                this.logger.error(`❌ Skipping permission with invalid name: ${JSON.stringify(perm)}`);
+                continue;
+            }
+            const trimmedName = perm.name.trim();
             await dataSource.query(`
                 INSERT INTO "${schema}"."permissions" ("name", "description")
                 VALUES ($1, $2)
-                ON CONFLICT (name) DO NOTHING;
-            `, [perm.name, perm.description]);
+                ON CONFLICT (name) DO UPDATE SET description = EXCLUDED.description;
+            `, [trimmedName, perm.description || null]);
+            this.logger.debug(`✅ Inserted/updated permission: ${trimmedName}`);
         }
         await dataSource.query(`
             INSERT INTO "${schema}"."role_permissions" ("role_id", "permission_id")
@@ -1807,25 +1901,83 @@ let RbacService = RbacService_1 = class RbacService {
         }
     }
     async createRolesTable(schema) {
+        try {
+            await this.dataSource.query(`DELETE FROM "${schema}"."roles" WHERE name IS NULL;`);
+        }
+        catch (e) {
+        }
+        await this.dataSource.query(`DROP TABLE IF EXISTS "${schema}"."user_roles" CASCADE;`);
+        await this.dataSource.query(`DROP TABLE IF EXISTS "${schema}"."role_permissions" CASCADE;`);
+        await this.dataSource.query(`DROP TABLE IF EXISTS "${schema}"."roles" CASCADE;`);
         await this.dataSource.query(`
-            CREATE TABLE IF NOT EXISTS "${schema}"."roles"
+            CREATE TABLE "${schema}"."roles"
             (
                 "id"          UUID PRIMARY KEY DEFAULT gen_random_uuid(),
                 "name"        VARCHAR(255) NOT NULL UNIQUE,
                 "description" TEXT
             );
         `);
+        try {
+            await this.dataSource.query(`
+                ALTER TABLE "${schema}"."roles" 
+                DROP CONSTRAINT IF EXISTS roles_name_not_null;
+            `);
+            await this.dataSource.query(`
+                ALTER TABLE "${schema}"."roles" 
+                ADD CONSTRAINT roles_name_not_null CHECK (name IS NOT NULL);
+            `);
+        }
+        catch (e) {
+            if (!e.message.includes('already exists') && !e.message.includes('duplicate')) {
+                throw e;
+            }
+            this.logger.log(`ℹ️  Roles constraint already exists, skipping`);
+        }
         this.logger.log(`✅ Roles table created in schema: ${schema}`);
     }
     async createPermissionsTable(schema) {
+        try {
+            const tableExists = await this.dataSource.query(`
+                SELECT EXISTS (
+                    SELECT FROM information_schema.tables 
+                    WHERE table_schema = $1 
+                    AND table_name = 'permissions'
+                );
+            `, [schema]);
+            if (tableExists[0]?.exists) {
+                await this.dataSource.query(`
+                    DELETE FROM "${schema}"."permissions" 
+                    WHERE name IS NULL OR name = '' OR TRIM(name) = '';
+                `);
+                this.logger.log(`🧹 Cleaned up invalid permissions from ${schema}.permissions`);
+            }
+        }
+        catch (e) {
+            this.logger.log(`ℹ️  Permissions table doesn't exist yet, will create fresh`);
+        }
+        await this.dataSource.query(`DROP TABLE IF EXISTS "${schema}"."user_permissions" CASCADE;`);
+        await this.dataSource.query(`DROP TABLE IF EXISTS "${schema}"."role_permissions" CASCADE;`);
+        await this.dataSource.query(`DROP TABLE IF EXISTS "${schema}"."permissions" CASCADE;`);
         await this.dataSource.query(`
-            CREATE TABLE IF NOT EXISTS "${schema}"."permissions"
+            CREATE TABLE "${schema}"."permissions"
             (
                 "id"          UUID PRIMARY KEY DEFAULT gen_random_uuid(),
                 "name"        VARCHAR(255) NOT NULL UNIQUE,
                 "description" TEXT
             );
         `);
+        try {
+            await this.dataSource.query(`
+                ALTER TABLE "${schema}"."permissions" 
+                ADD CONSTRAINT permissions_name_not_null CHECK (name IS NOT NULL AND name != '');
+            `);
+        }
+        catch (e) {
+            if (!e.message.includes('already exists') && !e.message.includes('duplicate')) {
+                throw e;
+            }
+            this.logger.log(`ℹ️  Constraint already exists, skipping`);
+        }
         this.logger.log(`✅ Permissions table created in schema: ${schema}`);
     }
     async createRolePermissionsTable(schema) {
@@ -1866,7 +2018,7 @@ let RbacService = RbacService_1 = class RbacService {
     }
     async createUserPermissionsTable(schema) {
         await this.dataSource.query(`
-            CREATE TABLE IF NOT EXISTS "${schema}"."user_permissions"
+            CREATE TABLE "${schema}"."user_permissions"
             (
                 user_id       UUID NOT NULL,
                 permission_id UUID NOT NULL,
@@ -1879,7 +2031,7 @@ let RbacService = RbacService_1 = class RbacService {
     }
     async createUserRolesTable(schema) {
         await this.dataSource.query(`
-            CREATE TABLE IF NOT EXISTS "${schema}"."user_roles"
+            CREATE TABLE "${schema}"."user_roles"
             (
                 user_id UUID NOT NULL,
                 role_id UUID NOT NULL,
@@ -1891,15 +2043,25 @@ let RbacService = RbacService_1 = class RbacService {
         this.logger.log(`✅ User-Roles junction table created in schema: ${schema}`);
     }
     async insertDefaultRolesAndPermissions(schema) {
+        try {
+            await this.dataSource.query(`DELETE FROM "${schema}"."permissions" WHERE name IS NULL;`);
+        }
+        catch (e) {
+        }
+        try {
+            await this.dataSource.query(`DELETE FROM "${schema}"."roles" WHERE name IS NULL;`);
+        }
+        catch (e) {
+        }
         await this.dataSource.query(`
             INSERT INTO "${schema}"."roles" ("name", "description")
             VALUES ('SUPER_ADMIN', 'Super Administrator with full system access')
-            ON CONFLICT (name) DO NOTHING;
+            ON CONFLICT (name) DO UPDATE SET description = EXCLUDED.description;
         `);
         await this.dataSource.query(`
             INSERT INTO "${schema}"."roles" ("name", "description")
             VALUES ('BUYER', 'Buyer/Customer role for event attendees and purchasers')
-            ON CONFLICT (name) DO NOTHING;
+            ON CONFLICT (name) DO UPDATE SET description = EXCLUDED.description;
         `);
         const permissions = [
             { name: 'CREATE', description: 'Permission to create resources' },
@@ -1909,11 +2071,17 @@ let RbacService = RbacService_1 = class RbacService {
             { name: 'ALL', description: 'Full access to all operations' },
         ];
         for (const perm of permissions) {
+            if (!perm.name || typeof perm.name !== 'string' || perm.name.trim() === '') {
+                this.logger.error(`❌ Skipping permission with invalid name: ${JSON.stringify(perm)}`);
+                continue;
+            }
+            const trimmedName = perm.name.trim();
             await this.dataSource.query(`
                 INSERT INTO "${schema}"."permissions" ("name", "description")
                 VALUES ($1, $2)
-                ON CONFLICT (name) DO NOTHING;
-            `, [perm.name, perm.description]);
+                ON CONFLICT (name) DO UPDATE SET description = EXCLUDED.description;
+            `, [trimmedName, perm.description || null]);
+            this.logger.debug(`✅ Inserted/updated permission: ${trimmedName}`);
         }
         await this.dataSource.query(`
             INSERT INTO "${schema}"."role_permissions" ("role_id", "permission_id")
@@ -2012,8 +2180,12 @@ let SuperAdminService = SuperAdminService_1 = class SuperAdminService {
                 SELECT id FROM "${schemaUser}"."users"
                 WHERE email = $1
             `, [superAdminConfig.email]);
+            let userId;
             if (existingUser.length > 0) {
+                userId = existingUser[0].id;
                 this.logger.log(`ℹ️  Super admin user already exists: ${superAdminConfig.email}`);
+                await this.ensureSuperAdminRoleAndPermissions(schemaUser, userId);
+                this.logger.log(`✅ Super admin role and permissions verified for: ${superAdminConfig.email}`);
                 return;
             }
             const hashedPassword = await bcrypt.hash(superAdminConfig.password, 10);
@@ -2032,9 +2204,8 @@ let SuperAdminService = SuperAdminService_1 = class SuperAdminService {
                 superAdminConfig.email,
                 hashedPassword,
             ]);
-            const userId = userResult[0].id;
-            await this.linkUserToPermission(schemaUser, userId, 'ALL');
-            await this.linkUserToRole(schemaUser, userId, 'SUPER_ADMIN');
+            userId = userResult[0].id;
+            await this.ensureSuperAdminRoleAndPermissions(schemaUser, userId);
             this.logger.log(`✅ Super admin user created successfully: ${superAdminConfig.email}`);
         }
         catch (error) {
@@ -2054,8 +2225,29 @@ let SuperAdminService = SuperAdminService_1 = class SuperAdminService {
             userName: process.env.SUPER_ADMIN_USERNAME || 'saasOwner',
         };
     }
+    async ensureSuperAdminRoleAndPermissions(schema, userId) {
+        await this.linkUserToRole(schema, userId, 'SUPER_ADMIN');
+        const roleResult = await this.dataSource.query(`
+            SELECT id FROM "${schema}"."roles" WHERE name = 'SUPER_ADMIN'
+        `);
+        if (roleResult.length > 0) {
+            const roleId = roleResult[0].id;
+            await this.dataSource.query(`
+                INSERT INTO "${schema}"."user_permissions" ("user_id", "permission_id")
+                SELECT $1, rp.permission_id
+                FROM "${schema}"."role_permissions" rp
+                WHERE rp.role_id = $2
+                AND NOT EXISTS (
+                    SELECT 1
+                    FROM "${schema}"."user_permissions" up
+                    WHERE up.user_id = $1 AND up.permission_id = rp.permission_id
+                )
+            `, [userId, roleId]);
+        }
+        await this.linkUserToPermission(schema, userId, 'ALL');
+    }
     async linkUserToPermission(schema, userId, permissionName) {
-        await this.dataSource.query(`
+        const result = await this.dataSource.query(`
             INSERT INTO "${schema}"."user_permissions" ("user_id", "permission_id")
             SELECT $1, p.id
             FROM "${schema}"."permissions" p
@@ -2064,11 +2256,15 @@ let SuperAdminService = SuperAdminService_1 = class SuperAdminService {
                   SELECT 1
                   FROM "${schema}"."user_permissions"
                   WHERE user_id = $1 AND permission_id = p.id
-              );
+              )
+            RETURNING user_id;
         `, [userId, permissionName]);
+        if (result.length > 0) {
+            this.logger.debug(`✅ Linked permission "${permissionName}" to user ${userId}`);
+        }
     }
     async linkUserToRole(schema, userId, roleName) {
-        await this.dataSource.query(`
+        const result = await this.dataSource.query(`
             INSERT INTO "${schema}"."user_roles" ("user_id", "role_id")
             SELECT $1, r.id
             FROM "${schema}"."roles" r
@@ -2077,8 +2273,12 @@ let SuperAdminService = SuperAdminService_1 = class SuperAdminService {
                   SELECT 1
                   FROM "${schema}"."user_roles"
                   WHERE user_id = $1 AND role_id = r.id
-              );
+              )
+            RETURNING user_id;
         `, [userId, roleName]);
+        if (result.length > 0) {
+            this.logger.debug(`✅ Linked role "${roleName}" to user ${userId}`);
+        }
     }
 };
 exports.SuperAdminService = SuperAdminService;

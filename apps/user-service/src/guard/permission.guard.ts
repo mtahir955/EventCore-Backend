@@ -8,6 +8,7 @@ import {
 } from '@nestjs/common';
 import { Reflector } from '@nestjs/core';
 import { DataSource } from 'typeorm';
+import { ConfigService } from '@nestjs/config';
 import { REQUIRE_PERMISSION_KEY, PERMISSIONS_KEY } from '@app/commons/decorators/permission.decorator';
 import { IS_PUBLIC_KEY } from '@app/commons/decorators/guard.decorator';
 
@@ -17,6 +18,7 @@ export class PermissionGuard implements CanActivate {
 
     constructor(
         private readonly reflector: Reflector,
+        private readonly configService: ConfigService,
         @Inject('TENANT_CONNECTION_FACTORY')
         private readonly tenantConnectionFactory: (tenantId: string, schema?: string) => Promise<DataSource>,
     ) {}
@@ -116,21 +118,27 @@ export class PermissionGuard implements CanActivate {
             const conn = await this.tenantConnectionFactory(tenantId, 'user');
             
             // Get all permissions in one optimized query (following best practices)
+            // Filter out null/empty names to prevent errors
+            const userSchema = this.configService.get<string>('DB_SCHEMA_USER') || 'user';
             const allPermissionsResult = await conn.query(`
                 -- Permissions from roles
                 SELECT DISTINCT p.name
-                FROM "user"."user_roles" ur
-                JOIN "user"."role_permissions" rp ON rp.role_id = ur.role_id
-                JOIN "user"."permissions" p ON p.id = rp.permission_id
+                FROM "${userSchema}"."user_roles" ur
+                JOIN "${userSchema}"."role_permissions" rp ON rp.role_id = ur.role_id
+                JOIN "${userSchema}"."permissions" p ON p.id = rp.permission_id
                 WHERE ur.user_id = $1
+                AND p.name IS NOT NULL
+                AND p.name != ''
                 
                 UNION
                 
                 -- Direct user permissions
                 SELECT DISTINCT p.name
-                FROM "user"."user_permissions" up
-                JOIN "user"."permissions" p ON p.id = up.permission_id
+                FROM "${userSchema}"."user_permissions" up
+                JOIN "${userSchema}"."permissions" p ON p.id = up.permission_id
                 WHERE up.user_id = $1
+                AND p.name IS NOT NULL
+                AND p.name != ''
                 
                 ORDER BY name
             `, [userId]);

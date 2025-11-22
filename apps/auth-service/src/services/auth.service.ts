@@ -117,7 +117,7 @@ export class AuthService {
                 sub: user.id, // Subject (user identifier)
                 iss: 'event-core', // Issuer
                 aud: tenantId, // Audience (tenant ID)
-                exp: now + expiresInSeconds, // Expiration time
+                // Don't set exp here - let jwtService.sign() handle it with expiresIn option
                 iat: now, // Issued at
                 // Custom claims
                 userId: user.id,
@@ -125,13 +125,14 @@ export class AuthService {
                 email: user.email,
                 // Include roles and permissions in token (for authorization)
                 roles: userRolesAndPermissions.roles.map((r: any) => r.name),
-                permissions: userRolesAndPermissions.permissions,
-                scope: userRolesAndPermissions.permissions.join(' '), // OAuth2 scope format
+                permissions: userRolesAndPermissions.permissions.map((p: any) => p.name), // Permission names for scope
+                scope: userRolesAndPermissions.permissions.map((p: any) => p.name).join(' '), // OAuth2 scope format
             };
 
+            // Sign token with expiresIn option (don't set exp in payload to avoid conflict)
             const accessToken = this.jwtService.sign(payload, {expiresIn});
-
-            // Calculate expiration time
+            
+            // Calculate expiration time for database storage
             const expiresAt = new Date();
             expiresAt.setSeconds(expiresAt.getSeconds() + expiresInSeconds);
 
@@ -176,8 +177,9 @@ export class AuthService {
                     name: r.name,
                     description: r.description,
                 })),
-                permissions: userRolesAndPermissions.permissions.map((p: string) => ({
-                    name: p,
+                permissions: userRolesAndPermissions.permissions.map((p: any) => ({
+                    id: p.id,
+                    name: p.name,
                 })),
             };
         } catch (error) {
@@ -195,39 +197,45 @@ export class AuthService {
     private async getUserRolesAndPermissions(tenantId: string, userId: string) {
         try {
             const userConn = await this.tenantConnectionFactory(tenantId, 'user');
+            const userSchema = this.configService.get<string>('DB_SCHEMA_USER') || 'user';
             
             // Get user roles with permissions
             const roles = await userConn.query(`
                 SELECT DISTINCT r.id, r.name, r.description
-                FROM "user"."user_roles" ur
-                JOIN "user"."roles" r ON r.id = ur.role_id
+                FROM "${userSchema}"."user_roles" ur
+                JOIN "${userSchema}"."roles" r ON r.id = ur.role_id
                 WHERE ur.user_id = $1
                 ORDER BY r.name
             `, [userId]);
 
-            // Get all permissions (from roles + direct)
+            // Get all permissions (from roles + direct) with IDs
+            // Filter out null/empty names to prevent errors
             const allPermissions = await userConn.query(`
                 -- Permissions from roles
-                SELECT DISTINCT p.name
-                FROM "user"."user_roles" ur
-                JOIN "user"."role_permissions" rp ON rp.role_id = ur.role_id
-                JOIN "user"."permissions" p ON p.id = rp.permission_id
+                SELECT DISTINCT p.id, p.name
+                FROM "${userSchema}"."user_roles" ur
+                JOIN "${userSchema}"."role_permissions" rp ON rp.role_id = ur.role_id
+                JOIN "${userSchema}"."permissions" p ON p.id = rp.permission_id
                 WHERE ur.user_id = $1
+                AND p.name IS NOT NULL
+                AND p.name != ''
                 
                 UNION
                 
                 -- Direct user permissions
-                SELECT DISTINCT p.name
-                FROM "user"."user_permissions" up
-                JOIN "user"."permissions" p ON p.id = up.permission_id
+                SELECT DISTINCT p.id, p.name
+                FROM "${userSchema}"."user_permissions" up
+                JOIN "${userSchema}"."permissions" p ON p.id = up.permission_id
                 WHERE up.user_id = $1
+                AND p.name IS NOT NULL
+                AND p.name != ''
                 
                 ORDER BY name
             `, [userId]);
 
             return {
                 roles: roles || [],
-                permissions: allPermissions.map((row: any) => row.name) || [],
+                permissions: allPermissions || [],
             };
         } catch (error) {
             // Return empty arrays on error (shouldn't happen, but fail gracefully)
@@ -272,8 +280,9 @@ export class AuthService {
         try {
             // Get user from user database
             const userConn = await this.tenantConnectionFactory(tenantId, 'user');
+            const userSchema = this.configService.get<string>('DB_SCHEMA_USER') || 'user';
             const user = await userConn.query(
-                `SELECT id, password, is_first_login FROM "user"."users" WHERE id = $1`,
+                `SELECT id, password, is_first_login FROM "${userSchema}"."users" WHERE id = $1`,
                 [userId]
             );
 
@@ -296,7 +305,7 @@ export class AuthService {
 
             // Update password and reset first login flag
             await userConn.query(
-                `UPDATE "user"."users" 
+                `UPDATE "${userSchema}"."users" 
                  SET password = $1, 
                      is_first_login = false, 
                      password_changed_at = CURRENT_TIMESTAMP 

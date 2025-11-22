@@ -247,10 +247,12 @@ export class UserService {
 
     /**
      * Link a role to a user
+     * Automatically grants all role permissions to the user
      */
     async linkRole(tenantId: string, userId: string, roleId: string) {
         try {
             const conn = await this.tenantConnectionFactory(tenantId, 'user');
+            const userSchema = this.configService.get<string>('DB_SCHEMA_USER') || 'user';
             const userRepo = conn.getRepository(User);
             const roleRepo = conn.getRepository(Role);
 
@@ -277,11 +279,49 @@ export class UserService {
                 );
             }
 
+            // Verify role has at least one permission
+            const rolePermissions = await conn.query(`
+                SELECT COUNT(*) as count
+                FROM "${userSchema}"."role_permissions"
+                WHERE role_id = $1
+            `, [roleId]);
+
+            if (parseInt(rolePermissions[0]?.count || '0') === 0) {
+                throw new HttpException(
+                    `Role "${role.name}" must have at least one permission before it can be assigned to users`,
+                    HttpStatus.BAD_REQUEST,
+                );
+            }
+
+            // Link role to user
             if (!user.roles) {
                 user.roles = [];
             }
             user.roles.push(role);
-            const updatedUser = await userRepo.save(user);
+            await userRepo.save(user);
+
+            // Automatically grant all role permissions to the user
+            await conn.query(`
+                INSERT INTO "${userSchema}"."user_permissions" ("user_id", "permission_id")
+                SELECT $1, rp.permission_id
+                FROM "${userSchema}"."role_permissions" rp
+                WHERE rp.role_id = $2
+                AND NOT EXISTS (
+                    SELECT 1
+                    FROM "${userSchema}"."user_permissions" up
+                    WHERE up.user_id = $1 AND up.permission_id = rp.permission_id
+                )
+            `, [userId, roleId]);
+
+            const updatedUser = await userRepo.findOne({
+                where: { id: userId },
+                relations: ['roles'],
+            });
+            
+            if (!updatedUser) {
+                throw new NotFoundException(`User with ID ${userId} not found after role assignment`);
+            }
+            
             updatedUser.password = '****';
             return updatedUser;
         } catch (error) {

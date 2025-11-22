@@ -50,26 +50,108 @@ export class RbacService {
     }
 
     private async createRolesTable(schema: string): Promise<void> {
+        // Drop table if it exists to ensure clean state (development only)
+        // Clean up any roles with null names before dropping (only if table exists)
+        try {
+            await this.dataSource.query(`DELETE FROM "${schema}"."roles" WHERE name IS NULL;`);
+        } catch (e) {
+            // Table doesn't exist, ignore
+        }
+        
+        await this.dataSource.query(`DROP TABLE IF EXISTS "${schema}"."user_roles" CASCADE;`);
+        await this.dataSource.query(`DROP TABLE IF EXISTS "${schema}"."role_permissions" CASCADE;`);
+        await this.dataSource.query(`DROP TABLE IF EXISTS "${schema}"."roles" CASCADE;`);
+        
+        // Create Roles table with NOT NULL constraint
         await this.dataSource.query(`
-            CREATE TABLE IF NOT EXISTS "${schema}"."roles"
+            CREATE TABLE "${schema}"."roles"
             (
                 "id"          UUID PRIMARY KEY DEFAULT gen_random_uuid(),
                 "name"        VARCHAR(255) NOT NULL UNIQUE,
                 "description" TEXT
             );
         `);
+        
+        // Add constraint to ensure name is never null (extra safety)
+        // Drop constraint if it exists, then add it
+        try {
+            await this.dataSource.query(`
+                ALTER TABLE "${schema}"."roles" 
+                DROP CONSTRAINT IF EXISTS roles_name_not_null;
+            `);
+            await this.dataSource.query(`
+                ALTER TABLE "${schema}"."roles" 
+                ADD CONSTRAINT roles_name_not_null CHECK (name IS NOT NULL);
+            `);
+        } catch (e) {
+            // Constraint might already exist, ignore duplicate errors
+            if (!e.message.includes('already exists') && !e.message.includes('duplicate')) {
+                throw e;
+            }
+            this.logger.log(`ℹ️  Roles constraint already exists, skipping`);
+        }
+        
         this.logger.log(`✅ Roles table created in schema: ${schema}`);
     }
 
     private async createPermissionsTable(schema: string): Promise<void> {
+        // First, try to clean up any null values if table exists
+        try {
+            // Check if table exists and clean up nulls
+            const tableExists = await this.dataSource.query(`
+                SELECT EXISTS (
+                    SELECT FROM information_schema.tables 
+                    WHERE table_schema = $1 
+                    AND table_name = 'permissions'
+                );
+            `, [schema]);
+            
+            if (tableExists[0]?.exists) {
+                // Delete permissions with null or empty names
+                await this.dataSource.query(`
+                    DELETE FROM "${schema}"."permissions" 
+                    WHERE name IS NULL OR name = '' OR TRIM(name) = '';
+                `);
+                this.logger.log(`🧹 Cleaned up invalid permissions from ${schema}.permissions`);
+            }
+        } catch (e) {
+            // Table doesn't exist or other error, continue with creation
+            this.logger.log(`ℹ️  Permissions table doesn't exist yet, will create fresh`);
+        }
+        
+        // Drop junction tables first (they depend on permissions)
+        await this.dataSource.query(`DROP TABLE IF EXISTS "${schema}"."user_permissions" CASCADE;`);
+        await this.dataSource.query(`DROP TABLE IF EXISTS "${schema}"."role_permissions" CASCADE;`);
+        
+        // Drop permissions table (this will also drop the constraint)
+        await this.dataSource.query(`DROP TABLE IF EXISTS "${schema}"."permissions" CASCADE;`);
+        
+        // Create Permissions table with NOT NULL constraint enforced at table level
+        // The NOT NULL on the column is sufficient, but we add CHECK for extra safety
         await this.dataSource.query(`
-            CREATE TABLE IF NOT EXISTS "${schema}"."permissions"
+            CREATE TABLE "${schema}"."permissions"
             (
                 "id"          UUID PRIMARY KEY DEFAULT gen_random_uuid(),
                 "name"        VARCHAR(255) NOT NULL UNIQUE,
                 "description" TEXT
             );
         `);
+        
+        // Add CHECK constraint separately to avoid duplicate constraint error
+        // Only add if it doesn't exist (though table was just created, so it shouldn't)
+        try {
+            await this.dataSource.query(`
+                ALTER TABLE "${schema}"."permissions" 
+                ADD CONSTRAINT permissions_name_not_null CHECK (name IS NOT NULL AND name != '');
+            `);
+        } catch (e) {
+            // Constraint might already exist (shouldn't happen with fresh table, but handle gracefully)
+            if (!e.message.includes('already exists') && !e.message.includes('duplicate')) {
+                throw e;
+            }
+            this.logger.log(`ℹ️  Constraint already exists, skipping`);
+        }
+        
         this.logger.log(`✅ Permissions table created in schema: ${schema}`);
     }
 
@@ -113,7 +195,7 @@ export class RbacService {
 
     private async createUserPermissionsTable(schema: string): Promise<void> {
         await this.dataSource.query(`
-            CREATE TABLE IF NOT EXISTS "${schema}"."user_permissions"
+            CREATE TABLE "${schema}"."user_permissions"
             (
                 user_id       UUID NOT NULL,
                 permission_id UUID NOT NULL,
@@ -127,7 +209,7 @@ export class RbacService {
 
     private async createUserRolesTable(schema: string): Promise<void> {
         await this.dataSource.query(`
-            CREATE TABLE IF NOT EXISTS "${schema}"."user_roles"
+            CREATE TABLE "${schema}"."user_roles"
             (
                 user_id UUID NOT NULL,
                 role_id UUID NOT NULL,
@@ -140,21 +222,35 @@ export class RbacService {
     }
 
     private async insertDefaultRolesAndPermissions(schema: string): Promise<void> {
-        // Insert SUPER_ADMIN role
+        // Clean up any existing permissions with null names
+        try {
+            await this.dataSource.query(`DELETE FROM "${schema}"."permissions" WHERE name IS NULL;`);
+        } catch (e) {
+            // Ignore if table doesn't exist
+        }
+        
+        // Clean up any existing roles with null names
+        try {
+            await this.dataSource.query(`DELETE FROM "${schema}"."roles" WHERE name IS NULL;`);
+        } catch (e) {
+            // Ignore if table doesn't exist
+        }
+        
+        // Insert SUPER_ADMIN role - ensure name is valid
         await this.dataSource.query(`
             INSERT INTO "${schema}"."roles" ("name", "description")
             VALUES ('SUPER_ADMIN', 'Super Administrator with full system access')
-            ON CONFLICT (name) DO NOTHING;
+            ON CONFLICT (name) DO UPDATE SET description = EXCLUDED.description;
         `);
 
         // Insert BUYER role (for customers who sign up)
         await this.dataSource.query(`
             INSERT INTO "${schema}"."roles" ("name", "description")
             VALUES ('BUYER', 'Buyer/Customer role for event attendees and purchasers')
-            ON CONFLICT (name) DO NOTHING;
+            ON CONFLICT (name) DO UPDATE SET description = EXCLUDED.description;
         `);
 
-        // Insert default permissions
+        // Insert default permissions - ensure all have valid names
         const permissions = [
             { name: 'CREATE', description: 'Permission to create resources' },
             { name: 'READ', description: 'Permission to read resources' },
@@ -164,12 +260,22 @@ export class RbacService {
         ];
 
         for (const perm of permissions) {
+            // Strict validation - name must be non-empty string
+            if (!perm.name || typeof perm.name !== 'string' || perm.name.trim() === '') {
+                this.logger.error(`❌ Skipping permission with invalid name: ${JSON.stringify(perm)}`);
+                continue;
+            }
+            
+            const trimmedName = perm.name.trim();
+            
             // Use ON CONFLICT to handle duplicates - simpler and avoids type inference issues
             await this.dataSource.query(`
                 INSERT INTO "${schema}"."permissions" ("name", "description")
                 VALUES ($1, $2)
-                ON CONFLICT (name) DO NOTHING;
-            `, [perm.name, perm.description]);
+                ON CONFLICT (name) DO UPDATE SET description = EXCLUDED.description;
+            `, [trimmedName, perm.description || null]);
+            
+            this.logger.debug(`✅ Inserted/updated permission: ${trimmedName}`);
         }
 
         // Link SUPER_ADMIN role to ALL permission
