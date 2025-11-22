@@ -143,24 +143,57 @@ export class TenantService {
         return password;
     }
 
-    findAll(): Promise<Tenant[]> {
-        return this.tenantRepository.find();
+    findAll(includeDeleted: boolean = false): Promise<Tenant[]> {
+        if (includeDeleted) {
+            return this.tenantRepository.find();
+        }
+        return this.tenantRepository.find({
+            where: { isDeleted: false },
+        });
     }
 
-    async findOne(id: string): Promise<Tenant> {
-        const tenant = await this.tenantRepository.findOne({where: {id}});
+    async findOne(id: string, includeDeleted: boolean = false): Promise<Tenant> {
+        const where: any = { id };
+        if (!includeDeleted) {
+            where.isDeleted = false;
+        }
+        const tenant = await this.tenantRepository.findOne({where});
         if (!tenant) throw new NotFoundException(`Tenant ${id} not found`);
         const {dbPassword: _, ...safeTenant} = tenant;
         return safeTenant as Tenant;
     }
 
     async update(id: string, updateTenantDto: UpdateTenantDto, updatedBy?: string): Promise<Tenant> {
-        const tenant = await this.findOne(id);
+        const tenant = await this.findOne(id, false); // Don't allow updating deleted tenants
         Object.assign(tenant, updateTenantDto, {updatedBy});
-        return this.tenantRepository.save(tenant);
+        const updatedTenant = await this.tenantRepository.save(tenant);
+        const {dbPassword: _, ...safeTenant} = updatedTenant;
+        return safeTenant as Tenant;
     }
 
-    async remove(id: string): Promise<void> {
+    /**
+     * Soft delete a tenant (mark as deleted instead of hard delete)
+     * This preserves data and allows for recovery if needed
+     */
+    async remove(id: string, deletedBy?: string): Promise<Tenant> {
+        const tenant = await this.tenantRepository.findOne({where: {id, isDeleted: false}});
+        if (!tenant) throw new NotFoundException(`Tenant ${id} not found`);
+
+        // Soft delete: mark as deleted instead of dropping database
+        tenant.isDeleted = true;
+        tenant.updatedBy = deletedBy;
+        const deletedTenant = await this.tenantRepository.save(tenant);
+        
+        this.logger.log(`✅ Tenant ${id} marked as deleted (soft delete)`);
+        const {dbPassword: _, ...safeTenant} = deletedTenant;
+        return safeTenant as Tenant;
+    }
+
+    /**
+     * Hard delete a tenant (permanently remove tenant and drop database)
+     * WARNING: This is irreversible. Use with caution.
+     */
+    async hardDelete(id: string): Promise<void> {
         const tenant = await this.tenantRepository.findOne({where: {id}});
         if (!tenant) throw new NotFoundException(`Tenant ${id} not found`);
 
@@ -177,18 +210,19 @@ export class TenantService {
         await client.end();
 
         await this.tenantRepository.remove(tenant);
+        this.logger.log(`✅ Tenant ${id} permanently deleted (hard delete)`);
     }
 
     /**
      * Suspend a tenant (set status to INACTIVE)
      */
     async suspend(id: string, updatedBy?: string): Promise<Tenant> {
-        const tenant = await this.tenantRepository.findOne({where: {id}});
+        const tenant = await this.tenantRepository.findOne({where: {id, isDeleted: false}});
         if (!tenant) {
             throw new NotFoundException(`Tenant with ID ${id} not found`);
         }
 
-        if (tenant.status === TenantStatus.INACTIVE) {
+        if (tenant.status === TenantStatus.INACTIVE || tenant.status === TenantStatus.SUSPENDED) {
             throw new BadRequestException(`Tenant ${id} is already suspended`);
         }
 
@@ -205,7 +239,7 @@ export class TenantService {
      * Activate a tenant (set status to ACTIVE)
      */
     async activate(id: string, updatedBy?: string): Promise<Tenant> {
-        const tenant = await this.tenantRepository.findOne({where: {id}});
+        const tenant = await this.tenantRepository.findOne({where: {id, isDeleted: false}});
         if (!tenant) {
             throw new NotFoundException(`Tenant with ID ${id} not found`);
         }

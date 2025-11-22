@@ -10,6 +10,7 @@ const testFiles = [
     'test/integration/user-signup-flow.integration.spec.ts',
     'test/integration/rbac-flow.integration.spec.ts',
     'test/integration/complete-flow.integration.spec.ts',
+    'test/integration/super-admin-tenant-production.spec.ts',
 ];
 
 let passed = 0;

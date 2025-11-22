@@ -113,6 +113,8 @@ export class Tenant {
     // Status & Audit
     @Column({type: 'enum', enum: TenantStatus, default: TenantStatus.ACTIVE, name: 'status'}) status: TenantStatus;
 
+    @Column({default: false, name: 'is_deleted'}) isDeleted: boolean;
+
     @Column({nullable: true, name: 'created_by'}) createdBy?: string;
 
     @Column({nullable: true, name: 'updated_by'}) updatedBy?: string;

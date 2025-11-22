@@ -88,13 +88,18 @@ interface TenantInfo {
 async function getTenantInfoFromMasterDB(tenantId: string, configService: ConfigService,): Promise<TenantInfo | null> {
     const masterConn = await getMasterConnection(configService);
 
-    const result = await masterConn.query(`SELECT db_name, db_username, db_password, schemas, status
+    const result = await masterConn.query(`SELECT db_name, db_username, db_password, schemas, status, is_deleted
                                            FROM admin.tenants
                                            WHERE id = $1`, [tenantId],);
 
     if (result.length === 0) return null;
 
     const tenant = result[0];
+    
+    // Check if tenant is deleted
+    if (tenant.is_deleted === true) {
+        throw new Error(`Tenant has been deleted. Please contact administrator.`);
+    }
     
     // Check if tenant is active
     if (tenant.status !== 'ACTIVE') {
