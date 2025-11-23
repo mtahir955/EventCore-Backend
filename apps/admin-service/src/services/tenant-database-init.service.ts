@@ -21,7 +21,7 @@ export class TenantDatabaseInitService {
         dbName: string,
         dbUsername: string,
         dbPassword: string,
-        adminUserData: {
+        adminUserData?: {
             email: string;
             password: string;
             firstName: string;
@@ -61,8 +61,13 @@ export class TenantDatabaseInitService {
                 // 3. Insert default roles and permissions
                 await this.insertDefaultRolesAndPermissions(tenantDataSource, schemaUser);
 
-                // 4. Create admin user
-                await this.createAdminUser(tenantDataSource, schemaUser, adminUserData);
+                // 4. Create admin user (if admin data is provided)
+                if (adminUserData) {
+                    await this.createAdminUser(tenantDataSource, schemaUser, adminUserData);
+                    this.logger.log(`✅ Admin user created for tenant: ${adminUserData.email}`);
+                } else {
+                    this.logger.log(`ℹ️  Admin user not created - will be created via other APIs`);
+                }
 
                 this.logger.log(`✅ Tenant database ${dbName} initialized successfully`);
             } finally {

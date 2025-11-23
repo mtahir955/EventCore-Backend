@@ -38,17 +38,13 @@ var __importStar = (this && this.__importStar) || (function () {
         return result;
     };
 })();
-var __importDefault = (this && this.__importDefault) || function (mod) {
-    return (mod && mod.__esModule) ? mod : { "default": mod };
-};
 Object.defineProperty(exports, "__esModule", ({ value: true }));
 const common_1 = __webpack_require__(1);
 const core_1 = __webpack_require__(2);
 const app_module_1 = __webpack_require__(3);
 const config_1 = __webpack_require__(6);
 const swagger_1 = __webpack_require__(11);
-const bodyParser = __importStar(__webpack_require__(43));
-const multer_1 = __importDefault(__webpack_require__(44));
+const bodyParser = __importStar(__webpack_require__(44));
 async function bootstrap() {
     const app = await core_1.NestFactory.create(app_module_1.AppModule);
     app.useGlobalPipes(new common_1.ValidationPipe({
@@ -64,11 +60,6 @@ async function bootstrap() {
     });
     app.use(bodyParser.json({ limit: '50mb' }));
     app.use(bodyParser.urlencoded({ limit: '50mb', extended: true }));
-    const upload = (0, multer_1.default)({
-        storage: multer_1.default.memoryStorage(),
-        limits: { fileSize: 10 * 1024 * 1024 }
-    });
-    app.use(upload.any());
     const configService = app.get(config_1.ConfigService);
     const port = configService.get('ADMIN_SERVICE_PORT') || 8082;
     const SUPER_ADMIN_TENANT_ID = configService.get('SUPER_ADMIN_TENANT_ID') || '9923a60e-1049-412c-a67c-386157b63ed8';
@@ -151,13 +142,13 @@ const typeorm_2 = __webpack_require__(5);
 const config_1 = __webpack_require__(6);
 const tenant_entity_1 = __webpack_require__(7);
 const tenant_service_module_1 = __webpack_require__(8);
-const rbac_service_1 = __webpack_require__(32);
-const super_admin_service_1 = __webpack_require__(33);
-const tenant_init_service_1 = __webpack_require__(34);
+const rbac_service_1 = __webpack_require__(33);
+const super_admin_service_1 = __webpack_require__(34);
+const tenant_init_service_1 = __webpack_require__(35);
 const jwt_auth_guard_1 = __webpack_require__(29);
 const core_1 = __webpack_require__(2);
 const jwt_1 = __webpack_require__(9);
-const transform_response_interceptor_1 = __webpack_require__(41);
+const transform_response_interceptor_1 = __webpack_require__(42);
 let AppModule = AppModule_1 = class AppModule {
     dataSource;
     configService;
@@ -308,7 +299,7 @@ var __metadata = (this && this.__metadata) || function (k, v) {
 };
 var _a, _b, _c, _d, _e, _f, _g, _h, _j;
 Object.defineProperty(exports, "__esModule", ({ value: true }));
-exports.Tenant = exports.SubscriptionPlan = exports.TenantStatus = void 0;
+exports.Tenant = exports.MonthlyPaymentStatus = exports.Gender = exports.SubscriptionPlan = exports.TenantStatus = void 0;
 const typeorm_1 = __webpack_require__(5);
 var TenantStatus;
 (function (TenantStatus) {
@@ -324,6 +315,18 @@ var SubscriptionPlan;
     SubscriptionPlan["PROFESSIONAL"] = "PROFESSIONAL";
     SubscriptionPlan["ENTERPRISE"] = "ENTERPRISE";
 })(SubscriptionPlan || (exports.SubscriptionPlan = SubscriptionPlan = {}));
+var Gender;
+(function (Gender) {
+    Gender["MALE"] = "MALE";
+    Gender["FEMALE"] = "FEMALE";
+    Gender["OTHER"] = "OTHER";
+    Gender["PREFER_NOT_TO_SAY"] = "PREFER_NOT_TO_SAY";
+})(Gender || (exports.Gender = Gender = {}));
+var MonthlyPaymentStatus;
+(function (MonthlyPaymentStatus) {
+    MonthlyPaymentStatus["PAID"] = "PAID";
+    MonthlyPaymentStatus["UNPAID"] = "UNPAID";
+})(MonthlyPaymentStatus || (exports.MonthlyPaymentStatus = MonthlyPaymentStatus = {}));
 let Tenant = class Tenant {
     id;
     name;
@@ -373,6 +376,8 @@ let Tenant = class Tenant {
     theme;
     phoneCountryCode;
     nationalIdNumber;
+    gender;
+    monthlyPaymentStatus;
     dbSmtp;
     aboutPage;
     privacyPolicies;
@@ -587,6 +592,14 @@ __decorate([
     __metadata("design:type", String)
 ], Tenant.prototype, "nationalIdNumber", void 0);
 __decorate([
+    (0, typeorm_1.Column)({ type: 'enum', enum: Gender, name: 'gender' }),
+    __metadata("design:type", String)
+], Tenant.prototype, "gender", void 0);
+__decorate([
+    (0, typeorm_1.Column)({ type: 'enum', enum: MonthlyPaymentStatus, default: MonthlyPaymentStatus.UNPAID, name: 'monthly_payment_status' }),
+    __metadata("design:type", String)
+], Tenant.prototype, "monthlyPaymentStatus", void 0);
+__decorate([
     (0, typeorm_1.Column)({ nullable: true, name: 'db_smtp' }),
     __metadata("design:type", String)
 ], Tenant.prototype, "dbSmtp", void 0);
@@ -687,12 +700,12 @@ const config_1 = __webpack_require__(6);
 const tenant_controller_1 = __webpack_require__(10);
 const tenant_entity_1 = __webpack_require__(7);
 const tenant_service_1 = __webpack_require__(13);
-const tenant_connection_service_1 = __webpack_require__(31);
-const rbac_service_1 = __webpack_require__(32);
-const super_admin_service_1 = __webpack_require__(33);
-const tenant_init_service_1 = __webpack_require__(34);
+const tenant_connection_service_1 = __webpack_require__(32);
+const rbac_service_1 = __webpack_require__(33);
+const super_admin_service_1 = __webpack_require__(34);
+const tenant_init_service_1 = __webpack_require__(35);
 const tenant_database_init_service_1 = __webpack_require__(15);
-const commons_1 = __webpack_require__(35);
+const commons_1 = __webpack_require__(36);
 const super_admin_guard_1 = __webpack_require__(28);
 const file_upload_service_1 = __webpack_require__(18);
 let TenantServiceModule = class TenantServiceModule {
@@ -770,6 +783,7 @@ const update_tenant_dto_1 = __webpack_require__(25);
 const query_tenant_dto_1 = __webpack_require__(27);
 const super_admin_guard_1 = __webpack_require__(28);
 const jwt_auth_guard_1 = __webpack_require__(29);
+const parse_form_data_interceptor_1 = __webpack_require__(31);
 let TenantController = class TenantController {
     tenantService;
     constructor(tenantService) {
@@ -807,9 +821,9 @@ __decorate([
         { name: 'logo', maxCount: 1 },
         { name: 'banner', maxCount: 1 },
         { name: 'favicon', maxCount: 1 },
-    ])),
+    ]), parse_form_data_interceptor_1.ParseFormDataInterceptor),
     (0, swagger_1.ApiConsumes)('multipart/form-data'),
-    (0, swagger_1.ApiOperation)({ summary: 'Create a new tenant with file uploads (logo, banner, favicon)' }),
+    (0, swagger_1.ApiOperation)({ summary: 'Create a new tenant. Files (logo, banner, favicon) are optional if logoUrl/bannerUrl are provided. Admin user fields are optional and can be created via other APIs.' }),
     (0, swagger_1.ApiResponse)({ status: 201, description: 'Tenant created successfully' }),
     (0, swagger_1.ApiResponse)({ status: 400, description: 'Bad request' }),
     (0, swagger_1.ApiBearerAuth)(),
@@ -1093,6 +1107,8 @@ let TenantService = TenantService_1 = class TenantService {
                 theme: createTenantDto.theme || 'light',
                 phoneCountryCode: createTenantDto.phoneCountryCode,
                 nationalIdNumber: createTenantDto.nationalIdNumber,
+                gender: createTenantDto.gender,
+                monthlyPaymentStatus: createTenantDto.monthlyPaymentStatus || tenant_entity_1.MonthlyPaymentStatus.UNPAID,
                 dbSmtp: createTenantDto.dbSmtp,
                 aboutPage: createTenantDto.aboutPage,
                 privacyPolicies: createTenantDto.privacyPolicies,
@@ -1112,16 +1128,7 @@ let TenantService = TenantService_1 = class TenantService {
             const tenant = this.tenantRepository.create(tenantData);
             const savedTenant = await this.tenantRepository.save(tenant);
             this.logger.log(`✅ Tenant metadata saved: ${savedTenant.id}`);
-            await this.tenantDatabaseInitService.initializeTenantDatabase(savedTenant.id, dbName, dbUsername, dbPassword, {
-                email: createTenantDto.adminEmail,
-                password: createTenantDto.adminPassword,
-                firstName: createTenantDto.adminFirstName,
-                middleName: createTenantDto.adminMiddleName,
-                lastName: createTenantDto.adminLastName,
-                fullName: `${createTenantDto.adminFirstName} ${createTenantDto.adminMiddleName || ''} ${createTenantDto.adminLastName}`.trim(),
-                mobileNumber: createTenantDto.adminMobileNumber,
-                userName: createTenantDto.adminUserName,
-            });
+            await this.tenantDatabaseInitService.initializeTenantDatabase(savedTenant.id, dbName, dbUsername, dbPassword, undefined);
             const { dbPassword: _, ...safeTenant } = savedTenant;
             return safeTenant;
         }
@@ -1263,6 +1270,8 @@ let TenantService = TenantService_1 = class TenantService {
             registrationNumber: tenant.registrationNumber,
             taxId: tenant.taxId,
             nationalIdNumber: tenant.nationalIdNumber,
+            gender: tenant.gender,
+            monthlyPaymentStatus: tenant.monthlyPaymentStatus,
             subscriptionPlan: tenant.subscriptionPlan,
             subscriptionStartDate: tenant.subscriptionStartDate,
             subscriptionEndDate: tenant.subscriptionEndDate,
@@ -1409,11 +1418,13 @@ let TenantService = TenantService_1 = class TenantService {
             await client.query(`CREATE DATABASE "${dbName}"`);
             this.logger.log(`✅ Database "${dbName}" created`);
             const userCheck = await client.query(`SELECT 1 FROM pg_user WHERE usename = $1`, [dbUsername]);
+            const escapedPassword = dbPassword.replace(/'/g, "''");
             if (userCheck.rows.length > 0) {
-                this.logger.log(`ℹ️  User "${dbUsername}" already exists, granting privileges`);
+                this.logger.log(`ℹ️  User "${dbUsername}" already exists, updating password and granting privileges`);
+                await client.query(`ALTER USER "${dbUsername}" WITH PASSWORD '${escapedPassword}'`);
+                this.logger.log(`✅ Password updated for user "${dbUsername}"`);
             }
             else {
-                const escapedPassword = dbPassword.replace(/'/g, "''");
                 await client.query(`CREATE USER "${dbUsername}" WITH PASSWORD '${escapedPassword}'`);
                 this.logger.log(`✅ User "${dbUsername}" created`);
             }
@@ -1577,7 +1588,13 @@ let TenantDatabaseInitService = TenantDatabaseInitService_1 = class TenantDataba
                 await this.createSchemas(tenantDataSource, schemaAdmin, schemaAuth, schemaUser);
                 await this.createRbacTables(tenantDataSource, schemaUser);
                 await this.insertDefaultRolesAndPermissions(tenantDataSource, schemaUser);
-                await this.createAdminUser(tenantDataSource, schemaUser, adminUserData);
+                if (adminUserData) {
+                    await this.createAdminUser(tenantDataSource, schemaUser, adminUserData);
+                    this.logger.log(`✅ Admin user created for tenant: ${adminUserData.email}`);
+                }
+                else {
+                    this.logger.log(`ℹ️  Admin user not created - will be created via other APIs`);
+                }
                 this.logger.log(`✅ Tenant database ${dbName} initialized successfully`);
             }
             finally {
@@ -2193,7 +2210,7 @@ var __decorate = (this && this.__decorate) || function (decorators, target, key,
 var __metadata = (this && this.__metadata) || function (k, v) {
     if (typeof Reflect === "object" && typeof Reflect.metadata === "function") return Reflect.metadata(k, v);
 };
-var _a, _b, _c;
+var _a, _b, _c, _d, _e;
 Object.defineProperty(exports, "__esModule", ({ value: true }));
 exports.CreateTenantDto = exports.FaqDto = exports.PrivacyPolicyDto = void 0;
 const class_validator_1 = __webpack_require__(23);
@@ -2251,6 +2268,8 @@ class CreateTenantDto {
     country;
     postalCode;
     nationalIdNumber;
+    gender;
+    monthlyPaymentStatus;
     companyName;
     registrationNumber;
     taxId;
@@ -2285,13 +2304,6 @@ class CreateTenantDto {
     settings;
     notes;
     tags;
-    adminEmail;
-    adminPassword;
-    adminFirstName;
-    adminMiddleName;
-    adminLastName;
-    adminMobileNumber;
-    adminUserName;
 }
 exports.CreateTenantDto = CreateTenantDto;
 __decorate([
@@ -2401,6 +2413,16 @@ __decorate([
     __metadata("design:type", String)
 ], CreateTenantDto.prototype, "nationalIdNumber", void 0);
 __decorate([
+    (0, class_validator_1.IsNotEmpty)(),
+    (0, class_validator_1.IsEnum)(tenant_entity_1.Gender),
+    __metadata("design:type", typeof (_a = typeof tenant_entity_1.Gender !== "undefined" && tenant_entity_1.Gender) === "function" ? _a : Object)
+], CreateTenantDto.prototype, "gender", void 0);
+__decorate([
+    (0, class_validator_1.IsOptional)(),
+    (0, class_validator_1.IsEnum)(tenant_entity_1.MonthlyPaymentStatus),
+    __metadata("design:type", typeof (_b = typeof tenant_entity_1.MonthlyPaymentStatus !== "undefined" && tenant_entity_1.MonthlyPaymentStatus) === "function" ? _b : Object)
+], CreateTenantDto.prototype, "monthlyPaymentStatus", void 0);
+__decorate([
     (0, class_validator_1.IsOptional)(),
     (0, class_validator_1.IsString)(),
     __metadata("design:type", String)
@@ -2453,7 +2475,7 @@ __decorate([
 __decorate([
     (0, class_validator_1.IsOptional)(),
     (0, class_validator_1.IsEnum)(tenant_entity_1.SubscriptionPlan),
-    __metadata("design:type", typeof (_a = typeof tenant_entity_1.SubscriptionPlan !== "undefined" && tenant_entity_1.SubscriptionPlan) === "function" ? _a : Object)
+    __metadata("design:type", typeof (_c = typeof tenant_entity_1.SubscriptionPlan !== "undefined" && tenant_entity_1.SubscriptionPlan) === "function" ? _c : Object)
 ], CreateTenantDto.prototype, "subscriptionPlan", void 0);
 __decorate([
     (0, class_validator_1.IsOptional)(),
@@ -2563,12 +2585,12 @@ __decorate([
 __decorate([
     (0, class_validator_1.IsOptional)(),
     (0, class_validator_1.IsObject)(),
-    __metadata("design:type", typeof (_b = typeof Record !== "undefined" && Record) === "function" ? _b : Object)
+    __metadata("design:type", typeof (_d = typeof Record !== "undefined" && Record) === "function" ? _d : Object)
 ], CreateTenantDto.prototype, "enabledFeatures", void 0);
 __decorate([
     (0, class_validator_1.IsOptional)(),
     (0, class_validator_1.IsObject)(),
-    __metadata("design:type", typeof (_c = typeof Record !== "undefined" && Record) === "function" ? _c : Object)
+    __metadata("design:type", typeof (_e = typeof Record !== "undefined" && Record) === "function" ? _e : Object)
 ], CreateTenantDto.prototype, "settings", void 0);
 __decorate([
     (0, class_validator_1.IsOptional)(),
@@ -2581,42 +2603,6 @@ __decorate([
     (0, class_validator_1.IsString)({ each: true }),
     __metadata("design:type", Array)
 ], CreateTenantDto.prototype, "tags", void 0);
-__decorate([
-    (0, class_validator_1.IsNotEmpty)(),
-    (0, class_validator_1.IsEmail)(),
-    __metadata("design:type", String)
-], CreateTenantDto.prototype, "adminEmail", void 0);
-__decorate([
-    (0, class_validator_1.IsNotEmpty)(),
-    (0, class_validator_1.IsString)(),
-    (0, class_validator_1.MinLength)(6),
-    __metadata("design:type", String)
-], CreateTenantDto.prototype, "adminPassword", void 0);
-__decorate([
-    (0, class_validator_1.IsNotEmpty)(),
-    (0, class_validator_1.IsString)(),
-    __metadata("design:type", String)
-], CreateTenantDto.prototype, "adminFirstName", void 0);
-__decorate([
-    (0, class_validator_1.IsOptional)(),
-    (0, class_validator_1.IsString)(),
-    __metadata("design:type", String)
-], CreateTenantDto.prototype, "adminMiddleName", void 0);
-__decorate([
-    (0, class_validator_1.IsNotEmpty)(),
-    (0, class_validator_1.IsString)(),
-    __metadata("design:type", String)
-], CreateTenantDto.prototype, "adminLastName", void 0);
-__decorate([
-    (0, class_validator_1.IsNotEmpty)(),
-    (0, class_validator_1.IsString)(),
-    __metadata("design:type", String)
-], CreateTenantDto.prototype, "adminMobileNumber", void 0);
-__decorate([
-    (0, class_validator_1.IsNotEmpty)(),
-    (0, class_validator_1.IsString)(),
-    __metadata("design:type", String)
-], CreateTenantDto.prototype, "adminUserName", void 0);
 
 
 /***/ }),
@@ -2907,6 +2893,90 @@ var __decorate = (this && this.__decorate) || function (decorators, target, key,
     return c > 3 && r && Object.defineProperty(target, key, r), r;
 };
 Object.defineProperty(exports, "__esModule", ({ value: true }));
+exports.ParseFormDataInterceptor = void 0;
+const common_1 = __webpack_require__(1);
+let ParseFormDataInterceptor = class ParseFormDataInterceptor {
+    intercept(context, next) {
+        const request = context.switchToHttp().getRequest();
+        if (request.is('multipart/form-data') && request.body) {
+            const body = request.body;
+            const jsonFields = ['privacyPolicies', 'faqs', 'aboutPage', 'enabledFeatures', 'settings', 'tags'];
+            for (const field of jsonFields) {
+                if (body[field] && typeof body[field] === 'string') {
+                    try {
+                        const parsed = JSON.parse(body[field]);
+                        body[field] = parsed;
+                    }
+                    catch (e) {
+                        if (body[field].trim() === '') {
+                            delete body[field];
+                        }
+                    }
+                }
+            }
+            if (Array.isArray(body.privacyPolicies)) {
+                body.privacyPolicies = body.privacyPolicies.map((item) => {
+                    if (item && typeof item === 'object') {
+                        const { id, ...rest } = item;
+                        return rest;
+                    }
+                    return item;
+                });
+            }
+            if (Array.isArray(body.faqs)) {
+                body.faqs = body.faqs.map((item) => {
+                    if (item && typeof item === 'object') {
+                        const { id, ...rest } = item;
+                        return rest;
+                    }
+                    return item;
+                });
+            }
+            const optionalStringFields = [
+                'adminMiddleName', 'contactEmail', 'contactPhone', 'phoneCountryCode',
+                'address', 'city', 'state', 'country', 'postalCode', 'nationalIdNumber',
+                'companyName', 'registrationNumber', 'taxId', 'website', 'industry',
+                'timezone', 'locale', 'currency', 'dateFormat', 'timeFormat',
+                'billingEmail', 'logoUrl', 'bannerUrl', 'faviconUrl',
+                'primaryColor', 'secondaryColor', 'termsAndConditions',
+                'socialFacebook', 'socialTwitter', 'socialInstagram', 'socialYoutube',
+                'notes', 'dbName', 'dbUsername', 'dbPassword', 'dbSmtp', 'customDomain'
+            ];
+            for (const field of optionalStringFields) {
+                if (body[field] === '' || body[field] === null) {
+                    delete body[field];
+                }
+            }
+            const requiredAdminFields = ['adminEmail', 'adminPassword', 'adminFirstName', 'adminLastName', 'adminMobileNumber', 'adminUserName'];
+            for (const field of requiredAdminFields) {
+                if (body[field] === '' || body[field] === null) {
+                    if (body[field] === null) {
+                        body[field] = '';
+                    }
+                }
+            }
+        }
+        return next.handle();
+    }
+};
+exports.ParseFormDataInterceptor = ParseFormDataInterceptor;
+exports.ParseFormDataInterceptor = ParseFormDataInterceptor = __decorate([
+    (0, common_1.Injectable)()
+], ParseFormDataInterceptor);
+
+
+/***/ }),
+/* 32 */
+/***/ (function(__unused_webpack_module, exports, __webpack_require__) {
+
+
+var __decorate = (this && this.__decorate) || function (decorators, target, key, desc) {
+    var c = arguments.length, r = c < 3 ? target : desc === null ? desc = Object.getOwnPropertyDescriptor(target, key) : desc, d;
+    if (typeof Reflect === "object" && typeof Reflect.decorate === "function") r = Reflect.decorate(decorators, target, key, desc);
+    else for (var i = decorators.length - 1; i >= 0; i--) if (d = decorators[i]) r = (c < 3 ? d(r) : c > 3 ? d(target, key, r) : d(target, key)) || r;
+    return c > 3 && r && Object.defineProperty(target, key, r), r;
+};
+Object.defineProperty(exports, "__esModule", ({ value: true }));
 exports.TenantConnectionService = void 0;
 const common_1 = __webpack_require__(1);
 const typeorm_1 = __webpack_require__(5);
@@ -2950,7 +3020,7 @@ exports.TenantConnectionService = TenantConnectionService = __decorate([
 
 
 /***/ }),
-/* 32 */
+/* 33 */
 /***/ (function(__unused_webpack_module, exports, __webpack_require__) {
 
 
@@ -3205,7 +3275,7 @@ exports.RbacService = RbacService = RbacService_1 = __decorate([
 
 
 /***/ }),
-/* 33 */
+/* 34 */
 /***/ (function(__unused_webpack_module, exports, __webpack_require__) {
 
 
@@ -3387,7 +3457,7 @@ exports.SuperAdminService = SuperAdminService = SuperAdminService_1 = __decorate
 
 
 /***/ }),
-/* 34 */
+/* 35 */
 /***/ (function(__unused_webpack_module, exports, __webpack_require__) {
 
 
@@ -3454,7 +3524,7 @@ exports.TenantInitService = TenantInitService = TenantInitService_1 = __decorate
 
 
 /***/ }),
-/* 35 */
+/* 36 */
 /***/ (function(__unused_webpack_module, exports, __webpack_require__) {
 
 
@@ -3473,18 +3543,18 @@ var __exportStar = (this && this.__exportStar) || function(m, exports) {
     for (var p in m) if (p !== "default" && !Object.prototype.hasOwnProperty.call(exports, p)) __createBinding(exports, m, p);
 };
 Object.defineProperty(exports, "__esModule", ({ value: true }));
-__exportStar(__webpack_require__(36), exports);
 __exportStar(__webpack_require__(37), exports);
-__exportStar(__webpack_require__(30), exports);
 __exportStar(__webpack_require__(38), exports);
+__exportStar(__webpack_require__(30), exports);
 __exportStar(__webpack_require__(39), exports);
-__exportStar(__webpack_require__(29), exports);
 __exportStar(__webpack_require__(40), exports);
+__exportStar(__webpack_require__(29), exports);
+__exportStar(__webpack_require__(41), exports);
 __exportStar(__webpack_require__(17), exports);
 
 
 /***/ }),
-/* 36 */
+/* 37 */
 /***/ (function(__unused_webpack_module, exports, __webpack_require__) {
 
 
@@ -3497,7 +3567,7 @@ var __decorate = (this && this.__decorate) || function (decorators, target, key,
 Object.defineProperty(exports, "__esModule", ({ value: true }));
 exports.CommonsModule = void 0;
 const common_1 = __webpack_require__(1);
-const commons_service_1 = __webpack_require__(37);
+const commons_service_1 = __webpack_require__(38);
 const email_service_1 = __webpack_require__(17);
 let CommonsModule = class CommonsModule {
 };
@@ -3511,7 +3581,7 @@ exports.CommonsModule = CommonsModule = __decorate([
 
 
 /***/ }),
-/* 37 */
+/* 38 */
 /***/ (function(__unused_webpack_module, exports, __webpack_require__) {
 
 
@@ -3533,7 +3603,7 @@ exports.CommonsService = CommonsService = __decorate([
 
 
 /***/ }),
-/* 38 */
+/* 39 */
 /***/ ((__unused_webpack_module, exports, __webpack_require__) => {
 
 
@@ -3549,7 +3619,7 @@ exports.RequireAnyPermission = RequireAnyPermission;
 
 
 /***/ }),
-/* 39 */
+/* 40 */
 /***/ ((__unused_webpack_module, exports, __webpack_require__) => {
 
 
@@ -3566,7 +3636,7 @@ exports.Tenant = (0, common_1.createParamDecorator)((data, ctx) => {
 
 
 /***/ }),
-/* 40 */
+/* 41 */
 /***/ (function(__unused_webpack_module, exports, __webpack_require__) {
 
 
@@ -3610,7 +3680,7 @@ exports.TenantMiddleware = TenantMiddleware = __decorate([
 
 
 /***/ }),
-/* 41 */
+/* 42 */
 /***/ (function(__unused_webpack_module, exports, __webpack_require__) {
 
 
@@ -3623,7 +3693,7 @@ var __decorate = (this && this.__decorate) || function (decorators, target, key,
 Object.defineProperty(exports, "__esModule", ({ value: true }));
 exports.TransformResponseInterceptor = void 0;
 const common_1 = __webpack_require__(1);
-const operators_1 = __webpack_require__(42);
+const operators_1 = __webpack_require__(43);
 let TransformResponseInterceptor = class TransformResponseInterceptor {
     intercept(context, next) {
         const request = context.switchToHttp().getRequest();
@@ -3678,22 +3748,16 @@ exports.TransformResponseInterceptor = TransformResponseInterceptor = __decorate
 
 
 /***/ }),
-/* 42 */
+/* 43 */
 /***/ ((module) => {
 
 module.exports = require("rxjs/operators");
 
 /***/ }),
-/* 43 */
-/***/ ((module) => {
-
-module.exports = require("body-parser");
-
-/***/ }),
 /* 44 */
 /***/ ((module) => {
 
-module.exports = require("multer");
+module.exports = require("body-parser");
 
 /***/ })
 /******/ 	]);

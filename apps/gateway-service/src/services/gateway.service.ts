@@ -52,6 +52,11 @@ export class GatewayService {
                 throw new Error(`Unknown API endpoint: ${pathParts[0]}`);
             }
         }
+        // Handle direct tenant routes: /tenants/... (route to admin service)
+        else if (req.path.startsWith('/tenants/')) {
+            serviceName = 'admin';
+            targetPath = req.path; // Keep the full path
+        }
         // Handle service-based routing: /admin/tenants, /auth/login, /users/...
         else if (req.path.startsWith('/admin/')) {
             serviceName = 'admin';

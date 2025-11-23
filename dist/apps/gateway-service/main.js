@@ -288,6 +288,10 @@ let GatewayService = GatewayService_1 = class GatewayService {
                 throw new Error(`Unknown API endpoint: ${pathParts[0]}`);
             }
         }
+        else if (req.path.startsWith('/tenants/')) {
+            serviceName = 'admin';
+            targetPath = req.path;
+        }
         else if (req.path.startsWith('/admin/')) {
             serviceName = 'admin';
             targetPath = req.path.replace('/admin', '');

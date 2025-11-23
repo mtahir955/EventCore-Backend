@@ -14,6 +14,18 @@ export enum SubscriptionPlan {
     ENTERPRISE = 'ENTERPRISE',
 }
 
+export enum Gender {
+    MALE = 'MALE',
+    FEMALE = 'FEMALE',
+    OTHER = 'OTHER',
+    PREFER_NOT_TO_SAY = 'PREFER_NOT_TO_SAY',
+}
+
+export enum MonthlyPaymentStatus {
+    PAID = 'PAID',
+    UNPAID = 'UNPAID',
+}
+
 @Entity({name: 'tenants', schema: 'admin'})
 export class Tenant {
     @PrimaryGeneratedColumn('uuid', {name: 'id'}) id: string;
@@ -114,6 +126,10 @@ export class Tenant {
     @Column({nullable: true, name: 'phone_country_code'}) phoneCountryCode?: string;
 
     @Column({nullable: true, name: 'national_id_number'}) nationalIdNumber?: string;
+
+    @Column({type: 'enum', enum: Gender, name: 'gender'}) gender: Gender;
+
+    @Column({type: 'enum', enum: MonthlyPaymentStatus, default: MonthlyPaymentStatus.UNPAID, name: 'monthly_payment_status'}) monthlyPaymentStatus: MonthlyPaymentStatus;
 
     // Database Configuration - Additional
     @Column({nullable: true, name: 'db_smtp'}) dbSmtp?: string; // SMTP configuration for database (if needed)

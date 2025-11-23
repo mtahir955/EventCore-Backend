@@ -2,7 +2,7 @@ import {Injectable, NotFoundException, Logger, BadRequestException, ForbiddenExc
 import {InjectRepository} from '@nestjs/typeorm';
 import {Repository} from 'typeorm';
 import {Client} from 'pg';
-import {Tenant, TenantStatus, SubscriptionPlan} from '../entities/tenant.entity';
+import {Tenant, TenantStatus, SubscriptionPlan, MonthlyPaymentStatus} from '../entities/tenant.entity';
 import {CreateTenantDto} from '../dto/create-tenant.dto';
 import {UpdateTenantDto} from '../dto/update-tenant.dto';
 import {ConfigService} from '@nestjs/config';
@@ -31,6 +31,9 @@ export class TenantService {
     ): Promise<Tenant> {
         let dbName: string = ''; // Declare outside try block for error handling
         try {
+            // File uploads are optional - if not provided, use logoUrl/bannerUrl from DTO
+            // If files are provided, they take precedence over URLs
+
             // Validate subdomain uniqueness
             const existingTenantBySubdomain = await this.tenantRepository.findOne({
                 where: { subDomain: createTenantDto.subDomain },
@@ -198,6 +201,8 @@ export class TenantService {
                 // Contact Details - Additional
                 phoneCountryCode: createTenantDto.phoneCountryCode,
                 nationalIdNumber: createTenantDto.nationalIdNumber,
+                gender: createTenantDto.gender,
+                monthlyPaymentStatus: createTenantDto.monthlyPaymentStatus || MonthlyPaymentStatus.UNPAID,
                 // Database Configuration - Additional
                 dbSmtp: createTenantDto.dbSmtp,
                 // Content Pages
@@ -226,22 +231,14 @@ export class TenantService {
             const savedTenant = await this.tenantRepository.save(tenant) as Tenant;
             this.logger.log(`✅ Tenant metadata saved: ${savedTenant.id}`);
 
-            // Initialize tenant database with RBAC, roles, permissions, and admin user
+            // Initialize tenant database with RBAC, roles, and permissions
+            // Admin user for tenant will be created via separate APIs
             await this.tenantDatabaseInitService.initializeTenantDatabase(
                 savedTenant.id,
                 dbName,
                 dbUsername,
                 dbPassword,
-                {
-                    email: createTenantDto.adminEmail,
-                    password: createTenantDto.adminPassword,
-                    firstName: createTenantDto.adminFirstName,
-                    middleName: createTenantDto.adminMiddleName,
-                    lastName: createTenantDto.adminLastName,
-                    fullName: `${createTenantDto.adminFirstName} ${createTenantDto.adminMiddleName || ''} ${createTenantDto.adminLastName}`.trim(),
-                    mobileNumber: createTenantDto.adminMobileNumber,
-                    userName: createTenantDto.adminUserName,
-                },
+                undefined, // No admin user created here - will be created via other APIs
             );
 
             const {dbPassword: _, ...safeTenant} = savedTenant; // hide DB password
@@ -455,6 +452,8 @@ export class TenantService {
             registrationNumber: tenant.registrationNumber,
             taxId: tenant.taxId,
             nationalIdNumber: tenant.nationalIdNumber,
+            gender: tenant.gender,
+            monthlyPaymentStatus: tenant.monthlyPaymentStatus,
             
             // Subscription Information
             subscriptionPlan: tenant.subscriptionPlan,
@@ -673,13 +672,17 @@ export class TenantService {
                 `SELECT 1 FROM pg_user WHERE usename = $1`,
                 [dbUsername]
             );
+            
+            // Escape single quotes in password to prevent SQL injection
+            const escapedPassword = dbPassword.replace(/'/g, "''");
+            
             if (userCheck.rows.length > 0) {
-                // User exists, just grant privileges
-                this.logger.log(`ℹ️  User "${dbUsername}" already exists, granting privileges`);
+                // User exists, update password and grant privileges
+                this.logger.log(`ℹ️  User "${dbUsername}" already exists, updating password and granting privileges`);
+                await client.query(`ALTER USER "${dbUsername}" WITH PASSWORD '${escapedPassword}'`);
+                this.logger.log(`✅ Password updated for user "${dbUsername}"`);
             } else {
                 // Create user - PostgreSQL doesn't support parameterized queries for CREATE USER
-                // Escape single quotes in password to prevent SQL injection
-                const escapedPassword = dbPassword.replace(/'/g, "''");
                 await client.query(`CREATE USER "${dbUsername}" WITH PASSWORD '${escapedPassword}'`);
                 this.logger.log(`✅ User "${dbUsername}" created`);
             }

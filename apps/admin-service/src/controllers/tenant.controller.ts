@@ -7,6 +7,7 @@ import {UpdateTenantDto} from '../dto/update-tenant.dto';
 import {QueryTenantDto} from '../dto/query-tenant.dto';
 import {SuperAdminGuard} from '../guard/super-admin.guard';
 import {JwtAuthGuard} from '@app/commons/guard/jwt.auth.guard';
+import {ParseFormDataInterceptor} from '../interceptors/parse-form-data.interceptor';
 
 @ApiTags('Tenants')
 @ApiHeader({
@@ -28,13 +29,16 @@ export class TenantController {
     }
 
     @Post()
-    @UseInterceptors(FileFieldsInterceptor([
-        { name: 'logo', maxCount: 1 },
-        { name: 'banner', maxCount: 1 },
-        { name: 'favicon', maxCount: 1 },
-    ]))
+    @UseInterceptors(
+        FileFieldsInterceptor([
+            { name: 'logo', maxCount: 1 },
+            { name: 'banner', maxCount: 1 },
+            { name: 'favicon', maxCount: 1 },
+        ]),
+        ParseFormDataInterceptor // Parse JSON strings in form data after files are extracted
+    )
     @ApiConsumes('multipart/form-data')
-    @ApiOperation({ summary: 'Create a new tenant with file uploads (logo, banner, favicon)' })
+    @ApiOperation({ summary: 'Create a new tenant. Files (logo, banner, favicon) are optional if logoUrl/bannerUrl are provided. Admin user fields are optional and can be created via other APIs.' })
     @ApiResponse({ status: 201, description: 'Tenant created successfully' })
     @ApiResponse({ status: 400, description: 'Bad request' })
     @ApiBearerAuth()

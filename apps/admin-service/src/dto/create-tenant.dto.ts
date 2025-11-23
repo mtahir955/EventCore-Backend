@@ -15,7 +15,7 @@ import {
     Matches,
 } from 'class-validator';
 import {Type} from 'class-transformer';
-import {SubscriptionPlan} from '../entities/tenant.entity';
+import {SubscriptionPlan, Gender, MonthlyPaymentStatus} from '../entities/tenant.entity';
 
 export class PrivacyPolicyDto {
     @IsNotEmpty() @IsString() title: string;
@@ -76,6 +76,10 @@ export class CreateTenantDto {
     @IsOptional() @IsString() postalCode?: string; // Pincode
 
     @IsOptional() @IsString() nationalIdNumber?: string; // National ID Number (optional)
+
+    @IsNotEmpty() @IsEnum(Gender) gender: Gender; // Gender (required)
+
+    @IsOptional() @IsEnum(MonthlyPaymentStatus) monthlyPaymentStatus?: MonthlyPaymentStatus; // Monthly payment status (default: UNPAID)
 
     // === Business Information (Optional) ===
     @IsOptional() @IsString() companyName?: string;
@@ -165,18 +169,5 @@ export class CreateTenantDto {
 
     @IsOptional() @IsArray() @IsString({each: true}) tags?: string[];
 
-    // === Admin User Information (Required) ===
-    @IsNotEmpty() @IsEmail() adminEmail: string;
-
-    @IsNotEmpty() @IsString() @MinLength(6) adminPassword: string;
-
-    @IsNotEmpty() @IsString() adminFirstName: string;
-
-    @IsOptional() @IsString() adminMiddleName?: string;
-
-    @IsNotEmpty() @IsString() adminLastName: string;
-
-    @IsNotEmpty() @IsString() adminMobileNumber: string;
-
-    @IsNotEmpty() @IsString() adminUserName: string;
+    // Note: Admin user for tenant will be created via separate APIs
 }
