@@ -1,7 +1,7 @@
 import { Injectable, Logger } from '@nestjs/common';
 import { DataSource } from 'typeorm';
 import { ConfigService } from '@nestjs/config';
-import { Tenant, TenantStatus } from '../entities/tenant.entity';
+import { Tenant, TenantStatus, Gender } from '../entities/tenant.entity';
 
 @Injectable()
 export class TenantInitService {
@@ -37,6 +37,7 @@ export class TenantInitService {
                 dbPassword: this.configService.get<string>('DB_PASSWORD') || 'abcd1234',
                 schemas: 'admin,users,auth',
                 status: TenantStatus.ACTIVE,
+                gender: Gender.PREFER_NOT_TO_SAY,
                 createdBy: 'system',
             });
 
