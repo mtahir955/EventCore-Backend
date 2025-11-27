@@ -1286,7 +1286,10 @@ var __decorate = (this && this.__decorate) || function (decorators, target, key,
 var __metadata = (this && this.__metadata) || function (k, v) {
     if (typeof Reflect === "object" && typeof Reflect.metadata === "function") return Reflect.metadata(k, v);
 };
-var _a, _b, _c;
+var __param = (this && this.__param) || function (paramIndex, decorator) {
+    return function (target, key) { decorator(target, key, paramIndex); }
+};
+var _a, _b, _c, _d;
 Object.defineProperty(exports, "__esModule", ({ value: true }));
 exports.JwtAuthGuard = void 0;
 const common_1 = __webpack_require__(/*! @nestjs/common */ "@nestjs/common");
@@ -1294,16 +1297,21 @@ const core_1 = __webpack_require__(/*! @nestjs/core */ "@nestjs/core");
 const jwt_1 = __webpack_require__(/*! @nestjs/jwt */ "@nestjs/jwt");
 const config_1 = __webpack_require__(/*! @nestjs/config */ "@nestjs/config");
 const guard_decorator_1 = __webpack_require__(/*! @app/commons/decorators/guard.decorator */ "./libs/commons/src/decorators/guard.decorator.ts");
+const typeorm_1 = __webpack_require__(/*! typeorm */ "typeorm");
 let JwtAuthGuard = class JwtAuthGuard {
     jwtService;
     configService;
     reflector;
-    constructor(jwtService, configService, reflector) {
+    tenantConnectionFactory;
+    mainDataSource;
+    constructor(jwtService, configService, reflector, tenantConnectionFactory, mainDataSource) {
         this.jwtService = jwtService;
         this.configService = configService;
         this.reflector = reflector;
+        this.tenantConnectionFactory = tenantConnectionFactory;
+        this.mainDataSource = mainDataSource;
     }
-    canActivate(context) {
+    async canActivate(context) {
         const request = context.switchToHttp().getRequest();
         let tenantId = request.headers['x-tenant-id'];
         if (!tenantId) {
@@ -1325,20 +1333,70 @@ let JwtAuthGuard = class JwtAuthGuard {
         if (!token)
             throw new common_1.UnauthorizedException('Invalid token format');
         try {
-            request.user = this.jwtService.verify(token, {
+            const payload = this.jwtService.verify(token, {
                 secret: this.configService.get('JWT_SECRET'),
             });
+            if (this.tenantConnectionFactory || (this.mainDataSource && this.mainDataSource.isInitialized)) {
+                const isTokenValid = await this.validateTokenInDatabase(tenantId, token, payload.userId || payload.sub);
+                if (!isTokenValid) {
+                    throw new common_1.UnauthorizedException('Session has been revoked. Please login again.');
+                }
+            }
+            request.user = payload;
             return true;
         }
         catch (err) {
+            if (err instanceof common_1.UnauthorizedException) {
+                throw err;
+            }
             throw new common_1.UnauthorizedException('Invalid or expired token');
+        }
+    }
+    async validateTokenInDatabase(tenantId, token, userId) {
+        try {
+            let dataSource;
+            const authSchema = this.configService.get('DB_SCHEMA_AUTH') || 'auth';
+            if (this.tenantConnectionFactory) {
+                dataSource = await this.tenantConnectionFactory(tenantId, 'auth');
+            }
+            else if (this.mainDataSource && this.mainDataSource.isInitialized) {
+                dataSource = this.mainDataSource;
+            }
+            else {
+                console.warn('No database connection available for token validation');
+                return true;
+            }
+            const result = await dataSource.query(`SELECT id, is_active, is_revoked, is_expired, expires_at 
+                 FROM "${authSchema}"."auth_tokens" 
+                 WHERE token = $1 AND user_id = $2 
+                 LIMIT 1`, [token, userId]);
+            if (!result || result.length === 0) {
+                console.warn(`Token not found in database for user ${userId}`);
+                return true;
+            }
+            const tokenRecord = result[0];
+            if (!tokenRecord.is_active || tokenRecord.is_revoked || tokenRecord.is_expired) {
+                return false;
+            }
+            if (tokenRecord.expires_at && new Date(tokenRecord.expires_at) < new Date()) {
+                return false;
+            }
+            return true;
+        }
+        catch (error) {
+            console.error(`Token validation error: ${error.message}`);
+            return true;
         }
     }
 };
 exports.JwtAuthGuard = JwtAuthGuard;
 exports.JwtAuthGuard = JwtAuthGuard = __decorate([
     (0, common_1.Injectable)(),
-    __metadata("design:paramtypes", [typeof (_a = typeof jwt_1.JwtService !== "undefined" && jwt_1.JwtService) === "function" ? _a : Object, typeof (_b = typeof config_1.ConfigService !== "undefined" && config_1.ConfigService) === "function" ? _b : Object, typeof (_c = typeof core_1.Reflector !== "undefined" && core_1.Reflector) === "function" ? _c : Object])
+    __param(3, (0, common_1.Optional)()),
+    __param(3, (0, common_1.Inject)('TENANT_CONNECTION_FACTORY')),
+    __param(4, (0, common_1.Optional)()),
+    __param(4, (0, common_1.Inject)(typeorm_1.DataSource)),
+    __metadata("design:paramtypes", [typeof (_a = typeof jwt_1.JwtService !== "undefined" && jwt_1.JwtService) === "function" ? _a : Object, typeof (_b = typeof config_1.ConfigService !== "undefined" && config_1.ConfigService) === "function" ? _b : Object, typeof (_c = typeof core_1.Reflector !== "undefined" && core_1.Reflector) === "function" ? _c : Object, Function, typeof (_d = typeof typeorm_1.DataSource !== "undefined" && typeorm_1.DataSource) === "function" ? _d : Object])
 ], JwtAuthGuard);
 
 
