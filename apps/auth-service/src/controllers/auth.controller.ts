@@ -141,9 +141,36 @@ export class AuthController {
 
     @Put('change-password')
     @ApiBearerAuth()
-    @ApiOperation({ summary: 'Change password (required on first login)' })
-    @ApiBody({ type: ChangePasswordDto })
-    @ApiResponse({ status: 200, description: 'Password changed successfully' })
+    @ApiOperation({ 
+        summary: 'Change password', 
+        description: 'Change user password. Requires current password verification. All previous sessions will be revoked for security.'
+    })
+    @ApiBody({ 
+        type: ChangePasswordDto,
+        description: 'Password change request with current password, new password, and confirmation',
+        examples: {
+            example1: {
+                summary: 'Change password example',
+                value: {
+                    currentPassword: 'OldPassword123!',
+                    newPassword: 'NewPassword456!',
+                    confirmPassword: 'NewPassword456!'
+                }
+            }
+        }
+    })
+    @ApiResponse({ 
+        status: 200, 
+        description: 'Password changed successfully. All previous sessions have been revoked.',
+        schema: {
+            type: 'object',
+            properties: {
+                message: { type: 'string', example: 'Password changed successfully. Please login again with your new password.' },
+                sessionsRevoked: { type: 'number', description: 'Number of sessions that were revoked', example: 3 },
+            }
+        }
+    })
+    @ApiResponse({ status: 400, description: 'Bad request - password validation failed or new password same as current' })
     @ApiResponse({ status: 401, description: 'Unauthorized - invalid current password' })
     @ApiResponse({ status: 404, description: 'User not found' })
     async changePassword(@Req() req, @Body() changePasswordDto: ChangePasswordDto) {
@@ -155,13 +182,16 @@ export class AuthController {
         }
 
         try {
-            await this.authService.changePassword(
+            const result = await this.authService.changePassword(
                 tenantId,
                 userId,
                 changePasswordDto.currentPassword,
                 changePasswordDto.newPassword,
             );
-            return { message: 'Password changed successfully' };
+            return { 
+                message: 'Password changed successfully. Please login again with your new password.',
+                sessionsRevoked: result.sessionsRevoked,
+            };
         } catch (error) {
             if (error instanceof HttpException) {
                 throw error;

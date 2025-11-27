@@ -23,8 +23,8 @@ import {JwtModule} from "@nestjs/jwt";
         isGlobal: true, load: [configuration], envFilePath: '.env', // root env file
     }),JwtModule.registerAsync({
         imports: [ConfigModule], inject: [ConfigService], useFactory: (config: ConfigService) => ({
-            secret: config.get<string>('JWT_SECRET'),
-            signOptions: {expiresIn: config.get<string>('JWT_EXPIRES_IN') || '1h'},
+            secret: config.get<string>('JWT_SECRET') || 'your-secret-key',
+            signOptions: {expiresIn: (config.get<string>('JWT_EXPIRES_IN') || '1h') as any},
         }),
     }),], 
     controllers: [UserController, RoleController, PermissionController, EndpointPermissionController], 

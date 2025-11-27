@@ -14,13 +14,16 @@ import {TransformResponseInterceptor} from './interceptors/transform-response.in
 
 @Module({
     imports: [
-        ConfigModule.forRoot({isGlobal: true}), 
+        ConfigModule.forRoot({
+            isGlobal: true,
+            envFilePath: '.env',
+        }), 
         JwtModule.registerAsync({
             imports: [ConfigModule],
             inject: [ConfigService],
             useFactory: (config: ConfigService) => ({
                 secret: config.get<string>('JWT_SECRET') || 'your-secret-key',
-                signOptions: { expiresIn: config.get<string>('JWT_EXPIRES_IN') || '1h' },
+                signOptions: { expiresIn: (config.get<string>('JWT_EXPIRES_IN') || '1h') as any },
             }),
         }),
         TypeOrmModule.forRootAsync({

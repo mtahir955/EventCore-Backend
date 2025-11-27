@@ -17,8 +17,8 @@ import {APP_GUARD} from "@nestjs/core";
         isGlobal: true, load: [configuration], envFilePath: '.env',
     }), HttpModule, JwtModule.registerAsync({
         imports: [ConfigModule], inject: [ConfigService], useFactory: (config: ConfigService) => ({
-            secret: config.get<string>('JWT_SECRET'),
-            signOptions: {expiresIn: config.get<string>('JWT_EXPIRES_IN') || '1h'},
+            secret: config.get<string>('JWT_SECRET') || 'your-secret-key',
+            signOptions: {expiresIn: (config.get<string>('JWT_EXPIRES_IN') || '1h') as any},
         }),
     }),], controllers: [AuthController], providers: [AuthService, {
         provide: 'TENANT_CONNECTION_FACTORY',

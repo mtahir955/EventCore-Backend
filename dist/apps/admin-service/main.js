@@ -71,13 +71,16 @@ exports.AppModule = AppModule;
 exports.AppModule = AppModule = AppModule_1 = __decorate([
     (0, common_1.Module)({
         imports: [
-            config_1.ConfigModule.forRoot({ isGlobal: true }),
+            config_1.ConfigModule.forRoot({
+                isGlobal: true,
+                envFilePath: '.env',
+            }),
             jwt_1.JwtModule.registerAsync({
                 imports: [config_1.ConfigModule],
                 inject: [config_1.ConfigService],
                 useFactory: (config) => ({
                     secret: config.get('JWT_SECRET') || 'your-secret-key',
-                    signOptions: { expiresIn: config.get('JWT_EXPIRES_IN') || '1h' },
+                    signOptions: { expiresIn: (config.get('JWT_EXPIRES_IN') || '1h') },
                 }),
             }),
             typeorm_1.TypeOrmModule.forRootAsync({
@@ -3290,7 +3293,7 @@ exports.TenantServiceModule = TenantServiceModule = __decorate([
                 inject: [config_1.ConfigService],
                 useFactory: (config) => ({
                     secret: config.get('JWT_SECRET') || 'your-secret-key',
-                    signOptions: { expiresIn: config.get('JWT_EXPIRES_IN') || '1h' },
+                    signOptions: { expiresIn: (config.get('JWT_EXPIRES_IN') || '1h') },
                 }),
             }),
         ],
