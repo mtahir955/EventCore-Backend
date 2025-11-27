@@ -2071,8 +2071,8 @@ let SuperAdminService = SuperAdminService_1 = class SuperAdminService {
             const superAdminConfig = this.getSuperAdminConfig();
             const existingUser = await this.dataSource.query(`
                 SELECT id FROM "${schemaUser}"."users"
-                WHERE email = $1 OR mobile_number = $2
-            `, [superAdminConfig.email, superAdminConfig.mobileNumber]);
+                WHERE email = $1
+            `, [superAdminConfig.email]);
             let userId;
             if (existingUser.length > 0) {
                 userId = existingUser[0].id;
@@ -2082,42 +2082,22 @@ let SuperAdminService = SuperAdminService_1 = class SuperAdminService {
                 return;
             }
             const hashedPassword = await bcrypt.hash(superAdminConfig.password, 10);
-            try {
-                const userResult = await this.dataSource.query(`
-                    INSERT INTO "${schemaUser}"."users" 
-                    (id, first_name, middle_name, last_name, full_name, mobile_number, user_name, email, password, is_active, is_deleted)
-                    VALUES (gen_random_uuid(), $1, $2, $3, $4, $5, $6, $7, $8, true, false)
-                    RETURNING id
-                `, [
-                    superAdminConfig.firstName,
-                    superAdminConfig.middleName,
-                    superAdminConfig.lastName,
-                    superAdminConfig.fullName,
-                    superAdminConfig.mobileNumber,
-                    superAdminConfig.userName,
-                    superAdminConfig.email,
-                    hashedPassword,
-                ]);
-                userId = userResult[0].id;
-            }
-            catch (insertError) {
-                if (insertError.code === '23505' || insertError.message?.includes('duplicate key')) {
-                    const existingUser = await this.dataSource.query(`
-                        SELECT id FROM "${schemaUser}"."users"
-                        WHERE email = $1 OR mobile_number = $2
-                    `, [superAdminConfig.email, superAdminConfig.mobileNumber]);
-                    if (existingUser.length > 0) {
-                        userId = existingUser[0].id;
-                        this.logger.log(`ℹ️  Super admin user already exists (caught duplicate): ${superAdminConfig.email}`);
-                    }
-                    else {
-                        throw insertError;
-                    }
-                }
-                else {
-                    throw insertError;
-                }
-            }
+            const userResult = await this.dataSource.query(`
+                INSERT INTO "${schemaUser}"."users" 
+                (id, first_name, middle_name, last_name, full_name, mobile_number, user_name, email, password, is_active, is_deleted)
+                VALUES (gen_random_uuid(), $1, $2, $3, $4, $5, $6, $7, $8, true, false)
+                RETURNING id
+            `, [
+                superAdminConfig.firstName,
+                superAdminConfig.middleName,
+                superAdminConfig.lastName,
+                superAdminConfig.fullName,
+                superAdminConfig.mobileNumber,
+                superAdminConfig.userName,
+                superAdminConfig.email,
+                hashedPassword,
+            ]);
+            userId = userResult[0].id;
             await this.ensureSuperAdminRoleAndPermissions(schemaUser, userId);
             this.logger.log(`✅ Super admin user created successfully: ${superAdminConfig.email}`);
         }
@@ -2216,21 +2196,12 @@ var __decorate = (this && this.__decorate) || function (decorators, target, key,
     else for (var i = decorators.length - 1; i >= 0; i--) if (d = decorators[i]) r = (c < 3 ? d(r) : c > 3 ? d(target, key, r) : d(target, key)) || r;
     return c > 3 && r && Object.defineProperty(target, key, r), r;
 };
-var __metadata = (this && this.__metadata) || function (k, v) {
-    if (typeof Reflect === "object" && typeof Reflect.metadata === "function") return Reflect.metadata(k, v);
-};
-var _a;
 Object.defineProperty(exports, "__esModule", ({ value: true }));
 exports.TenantConnectionService = void 0;
 const common_1 = __webpack_require__(/*! @nestjs/common */ "@nestjs/common");
 const typeorm_1 = __webpack_require__(/*! typeorm */ "typeorm");
-const config_1 = __webpack_require__(/*! @nestjs/config */ "@nestjs/config");
 let TenantConnectionService = class TenantConnectionService {
-    configService;
     connections = new Map();
-    constructor(configService) {
-        this.configService = configService;
-    }
     async getTenantConnection(tenant) {
         if (this.connections.has(tenant.dbName)) {
             const existing = this.connections.get(tenant.dbName);
@@ -2240,8 +2211,8 @@ let TenantConnectionService = class TenantConnectionService {
         }
         const options = {
             type: 'postgres',
-            host: this.configService.get('DB_HOST') || 'localhost',
-            port: parseInt(this.configService.get('DB_PORT') || '5433', 10),
+            host: 'localhost',
+            port: 5432,
             username: tenant.dbUsername,
             password: tenant.dbPassword,
             database: tenant.dbName,
@@ -2264,8 +2235,7 @@ let TenantConnectionService = class TenantConnectionService {
 };
 exports.TenantConnectionService = TenantConnectionService;
 exports.TenantConnectionService = TenantConnectionService = __decorate([
-    (0, common_1.Injectable)(),
-    __metadata("design:paramtypes", [typeof (_a = typeof config_1.ConfigService !== "undefined" && config_1.ConfigService) === "function" ? _a : Object])
+    (0, common_1.Injectable)()
 ], TenantConnectionService);
 
 
@@ -3480,9 +3450,6 @@ var __decorate = (this && this.__decorate) || function (decorators, target, key,
 var __metadata = (this && this.__metadata) || function (k, v) {
     if (typeof Reflect === "object" && typeof Reflect.metadata === "function") return Reflect.metadata(k, v);
 };
-var __param = (this && this.__param) || function (paramIndex, decorator) {
-    return function (target, key) { decorator(target, key, paramIndex); }
-};
 var _a, _b, _c;
 Object.defineProperty(exports, "__esModule", ({ value: true }));
 exports.JwtAuthGuard = void 0;
@@ -3495,14 +3462,12 @@ let JwtAuthGuard = class JwtAuthGuard {
     jwtService;
     configService;
     reflector;
-    tenantConnectionFactory;
-    constructor(jwtService, configService, reflector, tenantConnectionFactory) {
+    constructor(jwtService, configService, reflector) {
         this.jwtService = jwtService;
         this.configService = configService;
         this.reflector = reflector;
-        this.tenantConnectionFactory = tenantConnectionFactory;
     }
-    async canActivate(context) {
+    canActivate(context) {
         const request = context.switchToHttp().getRequest();
         let tenantId = request.headers['x-tenant-id'];
         if (!tenantId) {
@@ -3524,57 +3489,20 @@ let JwtAuthGuard = class JwtAuthGuard {
         if (!token)
             throw new common_1.UnauthorizedException('Invalid token format');
         try {
-            const payload = this.jwtService.verify(token, {
+            request.user = this.jwtService.verify(token, {
                 secret: this.configService.get('JWT_SECRET'),
             });
-            if (this.tenantConnectionFactory) {
-                const isTokenValid = await this.validateTokenInDatabase(tenantId, token, payload.userId || payload.sub);
-                if (!isTokenValid) {
-                    throw new common_1.UnauthorizedException('Session has been revoked. Please login again.');
-                }
-            }
-            request.user = payload;
             return true;
         }
         catch (err) {
-            if (err instanceof common_1.UnauthorizedException) {
-                throw err;
-            }
             throw new common_1.UnauthorizedException('Invalid or expired token');
-        }
-    }
-    async validateTokenInDatabase(tenantId, token, userId) {
-        try {
-            const dataSource = await this.tenantConnectionFactory(tenantId, 'auth');
-            const authSchema = this.configService.get('DB_SCHEMA_AUTH') || 'auth';
-            const result = await dataSource.query(`SELECT id, is_active, is_revoked, is_expired, expires_at 
-                 FROM "${authSchema}"."auth_tokens" 
-                 WHERE token = $1 AND user_id = $2 
-                 LIMIT 1`, [token, userId]);
-            if (!result || result.length === 0) {
-                return true;
-            }
-            const tokenRecord = result[0];
-            if (!tokenRecord.is_active || tokenRecord.is_revoked || tokenRecord.is_expired) {
-                return false;
-            }
-            if (tokenRecord.expires_at && new Date(tokenRecord.expires_at) < new Date()) {
-                return false;
-            }
-            return true;
-        }
-        catch (error) {
-            console.error(`Token validation error: ${error.message}`);
-            return true;
         }
     }
 };
 exports.JwtAuthGuard = JwtAuthGuard;
 exports.JwtAuthGuard = JwtAuthGuard = __decorate([
     (0, common_1.Injectable)(),
-    __param(3, (0, common_1.Optional)()),
-    __param(3, (0, common_1.Inject)('TENANT_CONNECTION_FACTORY')),
-    __metadata("design:paramtypes", [typeof (_a = typeof jwt_1.JwtService !== "undefined" && jwt_1.JwtService) === "function" ? _a : Object, typeof (_b = typeof config_1.ConfigService !== "undefined" && config_1.ConfigService) === "function" ? _b : Object, typeof (_c = typeof core_1.Reflector !== "undefined" && core_1.Reflector) === "function" ? _c : Object, Function])
+    __metadata("design:paramtypes", [typeof (_a = typeof jwt_1.JwtService !== "undefined" && jwt_1.JwtService) === "function" ? _a : Object, typeof (_b = typeof config_1.ConfigService !== "undefined" && config_1.ConfigService) === "function" ? _b : Object, typeof (_c = typeof core_1.Reflector !== "undefined" && core_1.Reflector) === "function" ? _c : Object])
 ], JwtAuthGuard);
 
 

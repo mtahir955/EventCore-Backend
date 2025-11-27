@@ -21,7 +21,7 @@ import {TransformResponseInterceptor} from './interceptors/transform-response.in
             useFactory: (config: ConfigService) => ({
                 secret: config.get<string>('JWT_SECRET') || 'your-secret-key',
                 signOptions: { expiresIn: config.get<string>('JWT_EXPIRES_IN') || '1h' },
-            } as any),
+            }),
         }),
         TypeOrmModule.forRootAsync({
         imports: [ConfigModule], inject: [ConfigService], useFactory: async (config: ConfigService) => {

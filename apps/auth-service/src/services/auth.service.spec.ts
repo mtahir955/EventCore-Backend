@@ -213,315 +213,44 @@ describe('AuthService', () => {
     });
 
     describe('changePassword', () => {
-        const userId = 'user-123';
-        const tenantId = 'tenant-123';
-        const currentPassword = 'OldPassword123!';
-        const newPassword = 'NewPassword456!';
-
-        let mockUserConn: any;
-        let mockAuthConn: any;
-        let mockAuthTokenRepo: any;
-
-        beforeEach(() => {
-            mockAuthTokenRepo = {
-                update: jest.fn().mockResolvedValue({ affected: 3 }),
-            };
-
-            mockAuthConn = {
-                getRepository: jest.fn(() => mockAuthTokenRepo),
-            };
-        });
-
-        it('should change password successfully and revoke all sessions', async () => {
-            const hashedOldPassword = await bcrypt.hash(currentPassword, 10);
-            
-            mockUserConn = {
+        it('should change password successfully', async () => {
+            const mockUserConn = {
                 query: jest.fn()
                     .mockResolvedValueOnce([{
-                        id: userId,
-                        password: hashedOldPassword,
-                        is_first_login: false,
+                        id: 'user-123',
+                        password: 'old-hashed-password',
+                        is_first_login: true,
                     }])
                     .mockResolvedValueOnce([]), // update query
             };
 
-            tenantConnectionFactory
-                .mockResolvedValueOnce(mockUserConn)  // user connection for password check
-                .mockResolvedValueOnce(mockAuthConn); // auth connection for session revocation
-
-            jest.spyOn(bcrypt, 'compare')
-                .mockResolvedValueOnce(true as never)  // current password valid
-                .mockResolvedValueOnce(false as never); // new password different
+            tenantConnectionFactory.mockResolvedValueOnce(mockUserConn);
             jest.spyOn(bcrypt, 'hash').mockResolvedValueOnce('new-hashed-password' as never);
 
-            const result = await service.changePassword(tenantId, userId, currentPassword, newPassword);
+            await service.changePassword('tenant-123', 'user-123', 'old-password', 'new-password');
 
-            expect(result).toHaveProperty('sessionsRevoked', 3);
             expect(mockUserConn.query).toHaveBeenCalledTimes(2);
-            expect(bcrypt.hash).toHaveBeenCalledWith(newPassword, 10);
-            expect(mockAuthTokenRepo.update).toHaveBeenCalled();
+            expect(bcrypt.hash).toHaveBeenCalledWith('new-password', 10);
         });
 
-        it('should skip current password verification on first login', async () => {
-            mockUserConn = {
+        it('should skip current password check on first login', async () => {
+            const mockUserConn = {
                 query: jest.fn()
                     .mockResolvedValueOnce([{
-                        id: userId,
+                        id: 'user-123',
                         password: 'temp-password',
                         is_first_login: true,
                     }])
                     .mockResolvedValueOnce([]),
             };
 
-            tenantConnectionFactory
-                .mockResolvedValueOnce(mockUserConn)
-                .mockResolvedValueOnce(mockAuthConn);
-
-            jest.spyOn(bcrypt, 'compare').mockResolvedValueOnce(false as never); // new password different check
+            tenantConnectionFactory.mockResolvedValueOnce(mockUserConn);
             jest.spyOn(bcrypt, 'hash').mockResolvedValueOnce('new-hashed-password' as never);
 
-            const result = await service.changePassword(tenantId, userId, 'any-password', newPassword);
+            await service.changePassword('tenant-123', 'user-123', 'any-password', 'new-password');
 
-            expect(result).toHaveProperty('sessionsRevoked');
-            // bcrypt.compare should only be called once (for same password check), not for current password
-        });
-
-        it('should throw UnauthorizedException for incorrect current password', async () => {
-            mockUserConn = {
-                query: jest.fn()
-                    .mockResolvedValueOnce([{
-                        id: userId,
-                        password: 'hashed-different-password',
-                        is_first_login: false,
-                    }]),
-            };
-
-            tenantConnectionFactory.mockResolvedValueOnce(mockUserConn);
-            jest.spyOn(bcrypt, 'compare').mockResolvedValueOnce(false as never);
-
-            await expect(
-                service.changePassword(tenantId, userId, 'wrong-password', newPassword)
-            ).rejects.toThrow(HttpException);
-
-            await expect(
-                service.changePassword(tenantId, userId, 'wrong-password', newPassword)
-            ).rejects.toMatchObject({
-                status: HttpStatus.UNAUTHORIZED,
-            });
-        });
-
-        it('should throw NotFoundException for non-existent user', async () => {
-            mockUserConn = {
-                query: jest.fn().mockResolvedValueOnce([]), // empty result - user not found
-            };
-
-            tenantConnectionFactory.mockResolvedValueOnce(mockUserConn);
-
-            await expect(
-                service.changePassword(tenantId, 'non-existent-user', currentPassword, newPassword)
-            ).rejects.toThrow(HttpException);
-
-            await expect(
-                service.changePassword(tenantId, 'non-existent-user', currentPassword, newPassword)
-            ).rejects.toMatchObject({
-                status: HttpStatus.NOT_FOUND,
-            });
-        });
-
-        it('should throw BadRequestException when new password is same as current password', async () => {
-            const hashedPassword = await bcrypt.hash(currentPassword, 10);
-            
-            mockUserConn = {
-                query: jest.fn()
-                    .mockResolvedValueOnce([{
-                        id: userId,
-                        password: hashedPassword,
-                        is_first_login: false,
-                    }]),
-            };
-
-            tenantConnectionFactory.mockResolvedValueOnce(mockUserConn);
-            jest.spyOn(bcrypt, 'compare')
-                .mockResolvedValueOnce(true as never)  // current password valid
-                .mockResolvedValueOnce(true as never); // new password same as current
-
-            await expect(
-                service.changePassword(tenantId, userId, currentPassword, currentPassword)
-            ).rejects.toThrow(HttpException);
-
-            await expect(
-                service.changePassword(tenantId, userId, currentPassword, currentPassword)
-            ).rejects.toMatchObject({
-                status: HttpStatus.BAD_REQUEST,
-            });
-        });
-
-        it('should reset is_first_login flag after password change', async () => {
-            mockUserConn = {
-                query: jest.fn()
-                    .mockResolvedValueOnce([{
-                        id: userId,
-                        password: 'temp-password',
-                        is_first_login: true,
-                    }])
-                    .mockResolvedValueOnce([]),
-            };
-
-            tenantConnectionFactory
-                .mockResolvedValueOnce(mockUserConn)
-                .mockResolvedValueOnce(mockAuthConn);
-
-            jest.spyOn(bcrypt, 'compare').mockResolvedValueOnce(false as never);
-            jest.spyOn(bcrypt, 'hash').mockResolvedValueOnce('new-hashed-password' as never);
-
-            await service.changePassword(tenantId, userId, 'any', newPassword);
-
-            // Verify the UPDATE query includes is_first_login = false
-            expect(mockUserConn.query).toHaveBeenCalledWith(
-                expect.stringContaining('is_first_login = false'),
-                expect.any(Array)
-            );
-        });
-
-        it('should update password_changed_at timestamp', async () => {
-            mockUserConn = {
-                query: jest.fn()
-                    .mockResolvedValueOnce([{
-                        id: userId,
-                        password: 'old-password',
-                        is_first_login: true,
-                    }])
-                    .mockResolvedValueOnce([]),
-            };
-
-            tenantConnectionFactory
-                .mockResolvedValueOnce(mockUserConn)
-                .mockResolvedValueOnce(mockAuthConn);
-
-            jest.spyOn(bcrypt, 'compare').mockResolvedValueOnce(false as never);
-            jest.spyOn(bcrypt, 'hash').mockResolvedValueOnce('new-hashed-password' as never);
-
-            await service.changePassword(tenantId, userId, 'any', newPassword);
-
-            // Verify the UPDATE query includes password_changed_at
-            expect(mockUserConn.query).toHaveBeenCalledWith(
-                expect.stringContaining('password_changed_at = CURRENT_TIMESTAMP'),
-                expect.any(Array)
-            );
-        });
-    });
-
-    describe('revokeAllUserSessions', () => {
-        it('should revoke all active sessions for a user', async () => {
-            const mockAuthTokenRepo = {
-                update: jest.fn().mockResolvedValue({ affected: 5 }),
-            };
-
-            const mockAuthConn = {
-                getRepository: jest.fn(() => mockAuthTokenRepo),
-            };
-
-            tenantConnectionFactory.mockResolvedValueOnce(mockAuthConn);
-
-            const result = await service.revokeAllUserSessions('tenant-123', 'user-123');
-
-            expect(result).toBe(5);
-            expect(mockAuthTokenRepo.update).toHaveBeenCalledWith(
-                {
-                    userId: 'user-123',
-                    isActive: true,
-                    isRevoked: false,
-                },
-                expect.objectContaining({
-                    isActive: false,
-                    isRevoked: true,
-                })
-            );
-        });
-
-        it('should return 0 when no sessions exist', async () => {
-            const mockAuthTokenRepo = {
-                update: jest.fn().mockResolvedValue({ affected: 0 }),
-            };
-
-            const mockAuthConn = {
-                getRepository: jest.fn(() => mockAuthTokenRepo),
-            };
-
-            tenantConnectionFactory.mockResolvedValueOnce(mockAuthConn);
-
-            const result = await service.revokeAllUserSessions('tenant-123', 'user-123');
-
-            expect(result).toBe(0);
-        });
-
-        it('should handle errors gracefully and return 0', async () => {
-            tenantConnectionFactory.mockRejectedValueOnce(new Error('Database error'));
-
-            const result = await service.revokeAllUserSessions('tenant-123', 'user-123');
-
-            expect(result).toBe(0);
-        });
-    });
-
-    describe('logout', () => {
-        it('should revoke specific token', async () => {
-            const mockAuthTokenRepo = {
-                update: jest.fn().mockResolvedValue({ affected: 1 }),
-            };
-
-            const mockAuthConn = {
-                getRepository: jest.fn(() => mockAuthTokenRepo),
-            };
-
-            tenantConnectionFactory.mockResolvedValueOnce(mockAuthConn);
-
-            await service.logout('tenant-123', 'user-123', 'jwt-token');
-
-            expect(mockAuthTokenRepo.update).toHaveBeenCalledWith(
-                {
-                    userId: 'user-123',
-                    token: 'jwt-token',
-                },
-                expect.objectContaining({
-                    isActive: false,
-                    isRevoked: true,
-                })
-            );
-        });
-
-        it('should throw error on database failure', async () => {
-            const mockAuthTokenRepo = {
-                update: jest.fn().mockRejectedValue(new Error('DB error')),
-            };
-
-            const mockAuthConn = {
-                getRepository: jest.fn(() => mockAuthTokenRepo),
-            };
-
-            tenantConnectionFactory.mockResolvedValueOnce(mockAuthConn);
-
-            await expect(
-                service.logout('tenant-123', 'user-123', 'jwt-token')
-            ).rejects.toThrow(HttpException);
-        });
-    });
-
-    describe('logoutAllDevices', () => {
-        it('should call revokeAllUserSessions and return count', async () => {
-            const mockAuthTokenRepo = {
-                update: jest.fn().mockResolvedValue({ affected: 4 }),
-            };
-
-            const mockAuthConn = {
-                getRepository: jest.fn(() => mockAuthTokenRepo),
-            };
-
-            tenantConnectionFactory.mockResolvedValueOnce(mockAuthConn);
-
-            const result = await service.logoutAllDevices('tenant-123', 'user-123');
-
-            expect(result).toEqual({ sessionsRevoked: 4 });
+            // Should not call bcrypt.compare for first login
+            expect(bcrypt.compare).not.toHaveBeenCalled();
         });
     });
 

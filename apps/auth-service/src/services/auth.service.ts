@@ -275,9 +275,8 @@ export class AuthService {
 
     /**
      * Change password for first-time login or regular password change
-     * Also revokes all previous sessions for security
      */
-    async changePassword(tenantId: string, userId: string, currentPassword: string, newPassword: string): Promise<{ sessionsRevoked: number }> {
+    async changePassword(tenantId: string, userId: string, currentPassword: string, newPassword: string): Promise<void> {
         try {
             // Get user from user database
             const userConn = await this.tenantConnectionFactory(tenantId, 'user');
@@ -301,12 +300,6 @@ export class AuthService {
                 }
             }
 
-            // Check if new password is same as current password
-            const isSamePassword = await bcrypt.compare(newPassword, userData.password);
-            if (isSamePassword) {
-                throw new HttpException('New password cannot be the same as current password', HttpStatus.BAD_REQUEST);
-            }
-
             // Hash new password
             const hashedPassword = await bcrypt.hash(newPassword, 10);
 
@@ -319,11 +312,6 @@ export class AuthService {
                  WHERE id = $2`,
                 [hashedPassword, userId]
             );
-
-            // Revoke all previous sessions (tokens) for this user
-            const sessionsRevoked = await this.revokeAllUserSessions(tenantId, userId);
-
-            return { sessionsRevoked };
         } catch (error) {
             if (error instanceof HttpException) {
                 throw error;
@@ -333,72 +321,6 @@ export class AuthService {
                 HttpStatus.INTERNAL_SERVER_ERROR,
             );
         }
-    }
-
-    /**
-     * Revoke all active sessions/tokens for a user
-     * Called after password change for security
-     */
-    async revokeAllUserSessions(tenantId: string, userId: string): Promise<number> {
-        try {
-            const dataSource = await this.tenantConnectionFactory(tenantId, 'auth');
-            const authTokenRepo = dataSource.getRepository(AuthToken);
-
-            // Find all active tokens for this user
-            const result = await authTokenRepo.update(
-                {
-                    userId: userId,
-                    isActive: true,
-                    isRevoked: false,
-                },
-                {
-                    isActive: false,
-                    isRevoked: true,
-                    revokedAt: new Date(),
-                }
-            );
-
-            return result.affected || 0;
-        } catch (error) {
-            // Log error but don't fail the password change
-            console.error(`Failed to revoke sessions for user ${userId}: ${error.message}`);
-            return 0;
-        }
-    }
-
-    /**
-     * Logout user - revoke current session token
-     */
-    async logout(tenantId: string, userId: string, token: string): Promise<void> {
-        try {
-            const dataSource = await this.tenantConnectionFactory(tenantId, 'auth');
-            const authTokenRepo = dataSource.getRepository(AuthToken);
-
-            await authTokenRepo.update(
-                {
-                    userId: userId,
-                    token: token,
-                },
-                {
-                    isActive: false,
-                    isRevoked: true,
-                    revokedAt: new Date(),
-                }
-            );
-        } catch (error) {
-            throw new HttpException(
-                `Failed to logout: ${error.message}`,
-                HttpStatus.INTERNAL_SERVER_ERROR,
-            );
-        }
-    }
-
-    /**
-     * Logout from all devices - revoke all sessions
-     */
-    async logoutAllDevices(tenantId: string, userId: string): Promise<{ sessionsRevoked: number }> {
-        const sessionsRevoked = await this.revokeAllUserSessions(tenantId, userId);
-        return { sessionsRevoked };
     }
 
     /**
