@@ -1,394 +1,11 @@
 /******/ (() => { // webpackBootstrap
 /******/ 	"use strict";
-/******/ 	var __webpack_modules__ = ([
-/* 0 */
-/***/ (function(__unused_webpack_module, exports, __webpack_require__) {
+/******/ 	var __webpack_modules__ = ({
 
-
-var __createBinding = (this && this.__createBinding) || (Object.create ? (function(o, m, k, k2) {
-    if (k2 === undefined) k2 = k;
-    var desc = Object.getOwnPropertyDescriptor(m, k);
-    if (!desc || ("get" in desc ? !m.__esModule : desc.writable || desc.configurable)) {
-      desc = { enumerable: true, get: function() { return m[k]; } };
-    }
-    Object.defineProperty(o, k2, desc);
-}) : (function(o, m, k, k2) {
-    if (k2 === undefined) k2 = k;
-    o[k2] = m[k];
-}));
-var __setModuleDefault = (this && this.__setModuleDefault) || (Object.create ? (function(o, v) {
-    Object.defineProperty(o, "default", { enumerable: true, value: v });
-}) : function(o, v) {
-    o["default"] = v;
-});
-var __importStar = (this && this.__importStar) || (function () {
-    var ownKeys = function(o) {
-        ownKeys = Object.getOwnPropertyNames || function (o) {
-            var ar = [];
-            for (var k in o) if (Object.prototype.hasOwnProperty.call(o, k)) ar[ar.length] = k;
-            return ar;
-        };
-        return ownKeys(o);
-    };
-    return function (mod) {
-        if (mod && mod.__esModule) return mod;
-        var result = {};
-        if (mod != null) for (var k = ownKeys(mod), i = 0; i < k.length; i++) if (k[i] !== "default") __createBinding(result, mod, k[i]);
-        __setModuleDefault(result, mod);
-        return result;
-    };
-})();
-var __importDefault = (this && this.__importDefault) || function (mod) {
-    return (mod && mod.__esModule) ? mod : { "default": mod };
-};
-Object.defineProperty(exports, "__esModule", ({ value: true }));
-const core_1 = __webpack_require__(1);
-const gateway_service_module_1 = __webpack_require__(2);
-const common_1 = __webpack_require__(3);
-const bodyParser = __importStar(__webpack_require__(21));
-const config_1 = __webpack_require__(5);
-const multer_1 = __importDefault(__webpack_require__(22));
-const swagger_1 = __webpack_require__(23);
-async function bootstrap() {
-    const app = await core_1.NestFactory.create(gateway_service_module_1.GatewayServiceModule);
-    app.useGlobalPipes(new common_1.ValidationPipe({
-        whitelist: true, transform: true,
-    }));
-    const logger = new common_1.Logger('Gateway');
-    app.enableCors({
-        origin: '*',
-        methods: 'GET,HEAD,PUT,PATCH,POST,DELETE,OPTIONS',
-        allowedHeaders: 'Content-Type, Authorization, X-Tenant-ID, x-tenant-id',
-        credentials: true,
-    });
-    app.use(bodyParser.json({ limit: '500mb' }));
-    app.use(bodyParser.urlencoded({ limit: '500mb', extended: true }));
-    const upload = (0, multer_1.default)();
-    app.use(upload.any());
-    app.use((req, res, next) => {
-        logger.log(`Gateway received: ${req.method} ${req.url}`);
-        next();
-    });
-    const configService = app.get(config_1.ConfigService);
-    const port = configService.get('GATEWAY_SERVICE_PORT') || 8080;
-    const SUPER_ADMIN_TENANT_ID = configService.get('SUPER_ADMIN_TENANT_ID') ||
-        '9923a60e-1049-412c-a67c-386157b63ed8';
-    const swaggerConfig = new swagger_1.DocumentBuilder()
-        .setTitle('Event Core - Gateway API')
-        .setDescription(`API Gateway for Event Core multi-tenant system. Access all service documentation through /docs`)
-        .setVersion('1.0')
-        .addBearerAuth()
-        .addApiKey({
-        type: 'apiKey',
-        name: 'X-Tenant-ID',
-        in: 'header',
-        description: `Tenant ID for multi-tenancy. If not provided, defaults to Super Admin Tenant ID: ${SUPER_ADMIN_TENANT_ID}`,
-    }, 'X-Tenant-ID')
-        .addServer(`http://localhost:${port}`, 'Gateway Server')
-        .build();
-    const document = swagger_1.SwaggerModule.createDocument(app, swaggerConfig);
-    swagger_1.SwaggerModule.setup('api', app, document, {
-        swaggerOptions: {
-            persistAuthorization: true,
-        },
-        customSiteTitle: 'Event Core - Gateway API',
-    });
-    await app.listen(port);
-    logger.log(`🚀 Gateway Service running on port ${port}`);
-    logger.log(`📚 Documentation Index: http://localhost:${port}/docs`);
-    logger.log(`📚 Unified Docs (All Services): http://localhost:${port}/docs/all`);
-    logger.log(`📚 Admin Service Docs: http://localhost:${port}/docs/admin`);
-    logger.log(`📚 Auth Service Docs: http://localhost:${port}/docs/auth`);
-    logger.log(`📚 User Service Docs: http://localhost:${port}/docs/users`);
-    logger.log(`📚 Gateway API Docs: http://localhost:${port}/api`);
-}
-bootstrap();
-
-
-/***/ }),
-/* 1 */
-/***/ ((module) => {
-
-module.exports = require("@nestjs/core");
-
-/***/ }),
-/* 2 */
-/***/ (function(__unused_webpack_module, exports, __webpack_require__) {
-
-
-var __decorate = (this && this.__decorate) || function (decorators, target, key, desc) {
-    var c = arguments.length, r = c < 3 ? target : desc === null ? desc = Object.getOwnPropertyDescriptor(target, key) : desc, d;
-    if (typeof Reflect === "object" && typeof Reflect.decorate === "function") r = Reflect.decorate(decorators, target, key, desc);
-    else for (var i = decorators.length - 1; i >= 0; i--) if (d = decorators[i]) r = (c < 3 ? d(r) : c > 3 ? d(target, key, r) : d(target, key)) || r;
-    return c > 3 && r && Object.defineProperty(target, key, r), r;
-};
-Object.defineProperty(exports, "__esModule", ({ value: true }));
-exports.GatewayServiceModule = void 0;
-const common_1 = __webpack_require__(3);
-const axios_1 = __webpack_require__(4);
-const config_1 = __webpack_require__(5);
-const gateway_controller_1 = __webpack_require__(6);
-const gateway_service_1 = __webpack_require__(7);
-const docs_controller_1 = __webpack_require__(10);
-const commons_1 = __webpack_require__(12);
-let GatewayServiceModule = class GatewayServiceModule {
-};
-exports.GatewayServiceModule = GatewayServiceModule;
-exports.GatewayServiceModule = GatewayServiceModule = __decorate([
-    (0, common_1.Module)({
-        imports: [
-            config_1.ConfigModule.forRoot({
-                isGlobal: true,
-            }),
-            axios_1.HttpModule,
-            commons_1.CommonsModule,
-        ],
-        controllers: [docs_controller_1.DocsController, gateway_controller_1.GatewayController],
-        providers: [gateway_service_1.GatewayService],
-    })
-], GatewayServiceModule);
-
-
-/***/ }),
-/* 3 */
-/***/ ((module) => {
-
-module.exports = require("@nestjs/common");
-
-/***/ }),
-/* 4 */
-/***/ ((module) => {
-
-module.exports = require("@nestjs/axios");
-
-/***/ }),
-/* 5 */
-/***/ ((module) => {
-
-module.exports = require("@nestjs/config");
-
-/***/ }),
-/* 6 */
-/***/ (function(__unused_webpack_module, exports, __webpack_require__) {
-
-
-var __decorate = (this && this.__decorate) || function (decorators, target, key, desc) {
-    var c = arguments.length, r = c < 3 ? target : desc === null ? desc = Object.getOwnPropertyDescriptor(target, key) : desc, d;
-    if (typeof Reflect === "object" && typeof Reflect.decorate === "function") r = Reflect.decorate(decorators, target, key, desc);
-    else for (var i = decorators.length - 1; i >= 0; i--) if (d = decorators[i]) r = (c < 3 ? d(r) : c > 3 ? d(target, key, r) : d(target, key)) || r;
-    return c > 3 && r && Object.defineProperty(target, key, r), r;
-};
-var __metadata = (this && this.__metadata) || function (k, v) {
-    if (typeof Reflect === "object" && typeof Reflect.metadata === "function") return Reflect.metadata(k, v);
-};
-var __param = (this && this.__param) || function (paramIndex, decorator) {
-    return function (target, key) { decorator(target, key, paramIndex); }
-};
-var _a;
-Object.defineProperty(exports, "__esModule", ({ value: true }));
-exports.GatewayController = void 0;
-const common_1 = __webpack_require__(3);
-const gateway_service_1 = __webpack_require__(7);
-let GatewayController = class GatewayController {
-    gatewayService;
-    constructor(gatewayService) {
-        this.gatewayService = gatewayService;
-    }
-    async proxy(req, res) {
-        if (req.path.startsWith('/docs') || req.path === '/api') {
-            return res.status(404).json({ message: 'Route not found' });
-        }
-        try {
-            const result = await this.gatewayService.forwardRequest(req);
-            res.status(result.statusCode || 200).send(result.data ?? result);
-        }
-        catch (err) {
-            const status = err.status || err.statusCode || 500;
-            const message = err.message || 'Internal server error';
-            res.status(status).send({
-                statusCode: status,
-                message: message,
-            });
-        }
-    }
-};
-exports.GatewayController = GatewayController;
-__decorate([
-    (0, common_1.All)('*'),
-    __param(0, (0, common_1.Req)()),
-    __param(1, (0, common_1.Res)()),
-    __metadata("design:type", Function),
-    __metadata("design:paramtypes", [Object, Object]),
-    __metadata("design:returntype", Promise)
-], GatewayController.prototype, "proxy", null);
-exports.GatewayController = GatewayController = __decorate([
-    (0, common_1.Controller)(),
-    __metadata("design:paramtypes", [typeof (_a = typeof gateway_service_1.GatewayService !== "undefined" && gateway_service_1.GatewayService) === "function" ? _a : Object])
-], GatewayController);
-
-
-/***/ }),
-/* 7 */
-/***/ (function(__unused_webpack_module, exports, __webpack_require__) {
-
-
-var __decorate = (this && this.__decorate) || function (decorators, target, key, desc) {
-    var c = arguments.length, r = c < 3 ? target : desc === null ? desc = Object.getOwnPropertyDescriptor(target, key) : desc, d;
-    if (typeof Reflect === "object" && typeof Reflect.decorate === "function") r = Reflect.decorate(decorators, target, key, desc);
-    else for (var i = decorators.length - 1; i >= 0; i--) if (d = decorators[i]) r = (c < 3 ? d(r) : c > 3 ? d(target, key, r) : d(target, key)) || r;
-    return c > 3 && r && Object.defineProperty(target, key, r), r;
-};
-var __metadata = (this && this.__metadata) || function (k, v) {
-    if (typeof Reflect === "object" && typeof Reflect.metadata === "function") return Reflect.metadata(k, v);
-};
-var __importDefault = (this && this.__importDefault) || function (mod) {
-    return (mod && mod.__esModule) ? mod : { "default": mod };
-};
-var GatewayService_1;
-var _a;
-Object.defineProperty(exports, "__esModule", ({ value: true }));
-exports.GatewayService = void 0;
-const common_1 = __webpack_require__(3);
-const axios_1 = __webpack_require__(4);
-const rxjs_1 = __webpack_require__(8);
-const form_data_1 = __importDefault(__webpack_require__(9));
-let GatewayService = GatewayService_1 = class GatewayService {
-    httpService;
-    logger = new common_1.Logger(GatewayService_1.name);
-    serviceMap = {
-        auth: 'http://localhost:8081',
-        admin: 'http://localhost:8082',
-        users: 'http://localhost:8083',
-    };
-    constructor(httpService) {
-        this.httpService = httpService;
-    }
-    async forwardRequest(req) {
-        if (req.path.startsWith('/docs')) {
-            throw new Error('Docs routes should be handled by DocsController');
-        }
-        let serviceName;
-        let targetPath;
-        if (req.path.startsWith('/api/v1/')) {
-            const pathWithoutPrefix = req.path.replace('/api/v1', '');
-            const pathParts = pathWithoutPrefix.split('/').filter(Boolean);
-            if (pathParts[0] === 'tenants') {
-                serviceName = 'admin';
-                targetPath = `/tenants${pathParts.length > 1 ? '/' + pathParts.slice(1).join('/') : ''}`;
-            }
-            else if (pathParts[0] === 'auth' || pathParts[0] === 'login' || pathParts[0] === 'signup') {
-                serviceName = 'auth';
-                targetPath = `/${pathParts.join('/')}`;
-            }
-            else if (pathParts[0] === 'users' || pathParts[0] === 'roles' || pathParts[0] === 'permissions') {
-                serviceName = 'users';
-                targetPath = `/${pathParts.join('/')}`;
-            }
-            else {
-                throw new Error(`Unknown API endpoint: ${pathParts[0]}`);
-            }
-        }
-        else if (req.path.startsWith('/tenants/')) {
-            serviceName = 'admin';
-            targetPath = req.path;
-        }
-        else if (req.path.startsWith('/admin/')) {
-            serviceName = 'admin';
-            targetPath = req.path.replace('/admin', '');
-        }
-        else if (req.path.startsWith('/auth/')) {
-            serviceName = 'auth';
-            targetPath = req.path.replace('/auth', '');
-        }
-        else if (req.path.startsWith('/users/')) {
-            serviceName = 'users';
-            targetPath = req.path.replace('/users', '');
-        }
-        else {
-            const [_, firstSegment, ...pathParts] = req.path.split('/');
-            serviceName = firstSegment;
-            targetPath = `/${pathParts.join('/')}`;
-        }
-        const baseUrl = this.serviceMap[serviceName];
-        if (!baseUrl) {
-            throw new Error(`Unknown service: ${serviceName}`);
-        }
-        const targetUrl = `${baseUrl}${targetPath}`;
-        const method = req.method.toLowerCase();
-        const headers = { ...req.headers };
-        delete headers['host'];
-        delete headers['content-length'];
-        let payload;
-        if (req.is('multipart/form-data')) {
-            const files = req.files;
-            const formData = new form_data_1.default();
-            for (const [key, value] of Object.entries(req.body)) {
-                formData.append(key, value);
-            }
-            if (files) {
-                for (const [key, fileList] of Object.entries(files)) {
-                    const fileArray = Array.isArray(fileList) ? fileList : [fileList];
-                    for (const file of fileArray) {
-                        formData.append(key, file.buffer, file.originalname);
-                    }
-                }
-            }
-            payload = formData;
-            Object.assign(headers, formData.getHeaders());
-        }
-        else {
-            payload = { ...req.body };
-            headers['content-type'] = 'application/json';
-        }
-        try {
-            const response = await (0, rxjs_1.firstValueFrom)(this.httpService.request({
-                url: targetUrl,
-                method,
-                data: payload,
-                headers,
-                params: req.query,
-                timeout: 30_000,
-                maxBodyLength: Infinity,
-                maxContentLength: Infinity,
-                validateStatus: () => true,
-            }));
-            return response.data;
-        }
-        catch (error) {
-            this.logger.error(`Error forwarding request to ${serviceName}: ${error.message}`);
-            if (error.code === 'ECONNABORTED') {
-                throw new Error(`Request to ${serviceName} timed out (30s)`);
-            }
-            if (error.response) {
-                return {
-                    statusCode: error.response.status, message: error.response.data,
-                };
-            }
-            throw error;
-        }
-    }
-};
-exports.GatewayService = GatewayService;
-exports.GatewayService = GatewayService = GatewayService_1 = __decorate([
-    (0, common_1.Injectable)(),
-    __metadata("design:paramtypes", [typeof (_a = typeof axios_1.HttpService !== "undefined" && axios_1.HttpService) === "function" ? _a : Object])
-], GatewayService);
-
-
-/***/ }),
-/* 8 */
-/***/ ((module) => {
-
-module.exports = require("rxjs");
-
-/***/ }),
-/* 9 */
-/***/ ((module) => {
-
-module.exports = require("form-data");
-
-/***/ }),
-/* 10 */
+/***/ "./apps/gateway-service/src/controllers/docs.controller.ts":
+/*!*****************************************************************!*\
+  !*** ./apps/gateway-service/src/controllers/docs.controller.ts ***!
+  \*****************************************************************/
 /***/ (function(__unused_webpack_module, exports, __webpack_require__) {
 
 
@@ -407,11 +24,11 @@ var __param = (this && this.__param) || function (paramIndex, decorator) {
 var _a, _b;
 Object.defineProperty(exports, "__esModule", ({ value: true }));
 exports.DocsController = void 0;
-const common_1 = __webpack_require__(3);
-const axios_1 = __webpack_require__(4);
-const rxjs_1 = __webpack_require__(8);
-const config_1 = __webpack_require__(5);
-const guard_decorator_1 = __webpack_require__(11);
+const common_1 = __webpack_require__(/*! @nestjs/common */ "@nestjs/common");
+const axios_1 = __webpack_require__(/*! @nestjs/axios */ "@nestjs/axios");
+const rxjs_1 = __webpack_require__(/*! rxjs */ "rxjs");
+const config_1 = __webpack_require__(/*! @nestjs/config */ "@nestjs/config");
+const guard_decorator_1 = __webpack_require__(/*! @app/commons/decorators/guard.decorator */ "./libs/commons/src/decorators/guard.decorator.ts");
 let DocsController = class DocsController {
     httpService;
     configService;
@@ -828,20 +445,609 @@ exports.DocsController = DocsController = __decorate([
 
 
 /***/ }),
-/* 11 */
+
+/***/ "./apps/gateway-service/src/controllers/gateway.controller.ts":
+/*!********************************************************************!*\
+  !*** ./apps/gateway-service/src/controllers/gateway.controller.ts ***!
+  \********************************************************************/
+/***/ (function(__unused_webpack_module, exports, __webpack_require__) {
+
+
+var __decorate = (this && this.__decorate) || function (decorators, target, key, desc) {
+    var c = arguments.length, r = c < 3 ? target : desc === null ? desc = Object.getOwnPropertyDescriptor(target, key) : desc, d;
+    if (typeof Reflect === "object" && typeof Reflect.decorate === "function") r = Reflect.decorate(decorators, target, key, desc);
+    else for (var i = decorators.length - 1; i >= 0; i--) if (d = decorators[i]) r = (c < 3 ? d(r) : c > 3 ? d(target, key, r) : d(target, key)) || r;
+    return c > 3 && r && Object.defineProperty(target, key, r), r;
+};
+var __metadata = (this && this.__metadata) || function (k, v) {
+    if (typeof Reflect === "object" && typeof Reflect.metadata === "function") return Reflect.metadata(k, v);
+};
+var __param = (this && this.__param) || function (paramIndex, decorator) {
+    return function (target, key) { decorator(target, key, paramIndex); }
+};
+var _a;
+Object.defineProperty(exports, "__esModule", ({ value: true }));
+exports.GatewayController = void 0;
+const common_1 = __webpack_require__(/*! @nestjs/common */ "@nestjs/common");
+const gateway_service_1 = __webpack_require__(/*! ../services/gateway.service */ "./apps/gateway-service/src/services/gateway.service.ts");
+let GatewayController = class GatewayController {
+    gatewayService;
+    constructor(gatewayService) {
+        this.gatewayService = gatewayService;
+    }
+    async proxy(req, res) {
+        if (req.path.startsWith('/docs') || req.path === '/api') {
+            return res.status(404).json({ message: 'Route not found' });
+        }
+        try {
+            const result = await this.gatewayService.forwardRequest(req);
+            res.status(result.statusCode || 200).send(result.data ?? result);
+        }
+        catch (err) {
+            const status = err.status || err.statusCode || 500;
+            const message = err.message || 'Internal server error';
+            res.status(status).send({
+                statusCode: status,
+                message: message,
+            });
+        }
+    }
+};
+exports.GatewayController = GatewayController;
+__decorate([
+    (0, common_1.All)('*'),
+    __param(0, (0, common_1.Req)()),
+    __param(1, (0, common_1.Res)()),
+    __metadata("design:type", Function),
+    __metadata("design:paramtypes", [Object, Object]),
+    __metadata("design:returntype", Promise)
+], GatewayController.prototype, "proxy", null);
+exports.GatewayController = GatewayController = __decorate([
+    (0, common_1.Controller)(),
+    __metadata("design:paramtypes", [typeof (_a = typeof gateway_service_1.GatewayService !== "undefined" && gateway_service_1.GatewayService) === "function" ? _a : Object])
+], GatewayController);
+
+
+/***/ }),
+
+/***/ "./apps/gateway-service/src/gateway-service.module.ts":
+/*!************************************************************!*\
+  !*** ./apps/gateway-service/src/gateway-service.module.ts ***!
+  \************************************************************/
+/***/ (function(__unused_webpack_module, exports, __webpack_require__) {
+
+
+var __decorate = (this && this.__decorate) || function (decorators, target, key, desc) {
+    var c = arguments.length, r = c < 3 ? target : desc === null ? desc = Object.getOwnPropertyDescriptor(target, key) : desc, d;
+    if (typeof Reflect === "object" && typeof Reflect.decorate === "function") r = Reflect.decorate(decorators, target, key, desc);
+    else for (var i = decorators.length - 1; i >= 0; i--) if (d = decorators[i]) r = (c < 3 ? d(r) : c > 3 ? d(target, key, r) : d(target, key)) || r;
+    return c > 3 && r && Object.defineProperty(target, key, r), r;
+};
+Object.defineProperty(exports, "__esModule", ({ value: true }));
+exports.GatewayServiceModule = void 0;
+const common_1 = __webpack_require__(/*! @nestjs/common */ "@nestjs/common");
+const axios_1 = __webpack_require__(/*! @nestjs/axios */ "@nestjs/axios");
+const config_1 = __webpack_require__(/*! @nestjs/config */ "@nestjs/config");
+const gateway_controller_1 = __webpack_require__(/*! ./controllers/gateway.controller */ "./apps/gateway-service/src/controllers/gateway.controller.ts");
+const gateway_service_1 = __webpack_require__(/*! ./services/gateway.service */ "./apps/gateway-service/src/services/gateway.service.ts");
+const docs_controller_1 = __webpack_require__(/*! ./controllers/docs.controller */ "./apps/gateway-service/src/controllers/docs.controller.ts");
+const commons_1 = __webpack_require__(/*! @app/commons */ "./libs/commons/src/index.ts");
+let GatewayServiceModule = class GatewayServiceModule {
+};
+exports.GatewayServiceModule = GatewayServiceModule;
+exports.GatewayServiceModule = GatewayServiceModule = __decorate([
+    (0, common_1.Module)({
+        imports: [
+            config_1.ConfigModule.forRoot({
+                isGlobal: true,
+            }),
+            axios_1.HttpModule,
+            commons_1.CommonsModule,
+        ],
+        controllers: [docs_controller_1.DocsController, gateway_controller_1.GatewayController],
+        providers: [gateway_service_1.GatewayService],
+    })
+], GatewayServiceModule);
+
+
+/***/ }),
+
+/***/ "./apps/gateway-service/src/main.ts":
+/*!******************************************!*\
+  !*** ./apps/gateway-service/src/main.ts ***!
+  \******************************************/
+/***/ (function(__unused_webpack_module, exports, __webpack_require__) {
+
+
+var __createBinding = (this && this.__createBinding) || (Object.create ? (function(o, m, k, k2) {
+    if (k2 === undefined) k2 = k;
+    var desc = Object.getOwnPropertyDescriptor(m, k);
+    if (!desc || ("get" in desc ? !m.__esModule : desc.writable || desc.configurable)) {
+      desc = { enumerable: true, get: function() { return m[k]; } };
+    }
+    Object.defineProperty(o, k2, desc);
+}) : (function(o, m, k, k2) {
+    if (k2 === undefined) k2 = k;
+    o[k2] = m[k];
+}));
+var __setModuleDefault = (this && this.__setModuleDefault) || (Object.create ? (function(o, v) {
+    Object.defineProperty(o, "default", { enumerable: true, value: v });
+}) : function(o, v) {
+    o["default"] = v;
+});
+var __importStar = (this && this.__importStar) || (function () {
+    var ownKeys = function(o) {
+        ownKeys = Object.getOwnPropertyNames || function (o) {
+            var ar = [];
+            for (var k in o) if (Object.prototype.hasOwnProperty.call(o, k)) ar[ar.length] = k;
+            return ar;
+        };
+        return ownKeys(o);
+    };
+    return function (mod) {
+        if (mod && mod.__esModule) return mod;
+        var result = {};
+        if (mod != null) for (var k = ownKeys(mod), i = 0; i < k.length; i++) if (k[i] !== "default") __createBinding(result, mod, k[i]);
+        __setModuleDefault(result, mod);
+        return result;
+    };
+})();
+var __importDefault = (this && this.__importDefault) || function (mod) {
+    return (mod && mod.__esModule) ? mod : { "default": mod };
+};
+Object.defineProperty(exports, "__esModule", ({ value: true }));
+const core_1 = __webpack_require__(/*! @nestjs/core */ "@nestjs/core");
+const gateway_service_module_1 = __webpack_require__(/*! ./gateway-service.module */ "./apps/gateway-service/src/gateway-service.module.ts");
+const common_1 = __webpack_require__(/*! @nestjs/common */ "@nestjs/common");
+const bodyParser = __importStar(__webpack_require__(/*! body-parser */ "body-parser"));
+const config_1 = __webpack_require__(/*! @nestjs/config */ "@nestjs/config");
+const multer_1 = __importDefault(__webpack_require__(/*! multer */ "multer"));
+const swagger_1 = __webpack_require__(/*! @nestjs/swagger */ "@nestjs/swagger");
+async function bootstrap() {
+    const app = await core_1.NestFactory.create(gateway_service_module_1.GatewayServiceModule);
+    app.useGlobalPipes(new common_1.ValidationPipe({
+        whitelist: true, transform: true,
+    }));
+    const logger = new common_1.Logger('Gateway');
+    app.enableCors({
+        origin: '*',
+        methods: 'GET,HEAD,PUT,PATCH,POST,DELETE,OPTIONS',
+        allowedHeaders: 'Content-Type, Authorization, X-Tenant-ID, x-tenant-id',
+        credentials: true,
+    });
+    app.use(bodyParser.json({ limit: '500mb' }));
+    app.use(bodyParser.urlencoded({ limit: '500mb', extended: true }));
+    const upload = (0, multer_1.default)();
+    app.use(upload.any());
+    app.use((req, res, next) => {
+        logger.log(`Gateway received: ${req.method} ${req.url}`);
+        next();
+    });
+    const configService = app.get(config_1.ConfigService);
+    const port = configService.get('GATEWAY_SERVICE_PORT') || 8080;
+    const SUPER_ADMIN_TENANT_ID = configService.get('SUPER_ADMIN_TENANT_ID') ||
+        '9923a60e-1049-412c-a67c-386157b63ed8';
+    const swaggerConfig = new swagger_1.DocumentBuilder()
+        .setTitle('Event Core - Gateway API')
+        .setDescription(`API Gateway for Event Core multi-tenant system. Access all service documentation through /docs`)
+        .setVersion('1.0')
+        .addBearerAuth()
+        .addApiKey({
+        type: 'apiKey',
+        name: 'X-Tenant-ID',
+        in: 'header',
+        description: `Tenant ID for multi-tenancy. If not provided, defaults to Super Admin Tenant ID: ${SUPER_ADMIN_TENANT_ID}`,
+    }, 'X-Tenant-ID')
+        .addServer(`http://localhost:${port}`, 'Gateway Server')
+        .build();
+    const document = swagger_1.SwaggerModule.createDocument(app, swaggerConfig);
+    swagger_1.SwaggerModule.setup('api', app, document, {
+        swaggerOptions: {
+            persistAuthorization: true,
+        },
+        customSiteTitle: 'Event Core - Gateway API',
+    });
+    await app.listen(port);
+    logger.log(`🚀 Gateway Service running on port ${port}`);
+    logger.log(`📚 Documentation Index: http://localhost:${port}/docs`);
+    logger.log(`📚 Unified Docs (All Services): http://localhost:${port}/docs/all`);
+    logger.log(`📚 Admin Service Docs: http://localhost:${port}/docs/admin`);
+    logger.log(`📚 Auth Service Docs: http://localhost:${port}/docs/auth`);
+    logger.log(`📚 User Service Docs: http://localhost:${port}/docs/users`);
+    logger.log(`📚 Gateway API Docs: http://localhost:${port}/api`);
+}
+bootstrap();
+
+
+/***/ }),
+
+/***/ "./apps/gateway-service/src/services/gateway.service.ts":
+/*!**************************************************************!*\
+  !*** ./apps/gateway-service/src/services/gateway.service.ts ***!
+  \**************************************************************/
+/***/ (function(__unused_webpack_module, exports, __webpack_require__) {
+
+
+var __decorate = (this && this.__decorate) || function (decorators, target, key, desc) {
+    var c = arguments.length, r = c < 3 ? target : desc === null ? desc = Object.getOwnPropertyDescriptor(target, key) : desc, d;
+    if (typeof Reflect === "object" && typeof Reflect.decorate === "function") r = Reflect.decorate(decorators, target, key, desc);
+    else for (var i = decorators.length - 1; i >= 0; i--) if (d = decorators[i]) r = (c < 3 ? d(r) : c > 3 ? d(target, key, r) : d(target, key)) || r;
+    return c > 3 && r && Object.defineProperty(target, key, r), r;
+};
+var __metadata = (this && this.__metadata) || function (k, v) {
+    if (typeof Reflect === "object" && typeof Reflect.metadata === "function") return Reflect.metadata(k, v);
+};
+var __importDefault = (this && this.__importDefault) || function (mod) {
+    return (mod && mod.__esModule) ? mod : { "default": mod };
+};
+var GatewayService_1;
+var _a;
+Object.defineProperty(exports, "__esModule", ({ value: true }));
+exports.GatewayService = void 0;
+const common_1 = __webpack_require__(/*! @nestjs/common */ "@nestjs/common");
+const axios_1 = __webpack_require__(/*! @nestjs/axios */ "@nestjs/axios");
+const rxjs_1 = __webpack_require__(/*! rxjs */ "rxjs");
+const form_data_1 = __importDefault(__webpack_require__(/*! form-data */ "form-data"));
+let GatewayService = GatewayService_1 = class GatewayService {
+    httpService;
+    logger = new common_1.Logger(GatewayService_1.name);
+    serviceMap = {
+        auth: 'http://localhost:8081',
+        admin: 'http://localhost:8082',
+        users: 'http://localhost:8083',
+    };
+    constructor(httpService) {
+        this.httpService = httpService;
+    }
+    async forwardRequest(req) {
+        if (req.path.startsWith('/docs')) {
+            throw new Error('Docs routes should be handled by DocsController');
+        }
+        let serviceName;
+        let targetPath;
+        if (req.path.startsWith('/api/v1/')) {
+            const pathWithoutPrefix = req.path.replace('/api/v1', '');
+            const pathParts = pathWithoutPrefix.split('/').filter(Boolean);
+            if (pathParts[0] === 'tenants') {
+                serviceName = 'admin';
+                targetPath = `/tenants${pathParts.length > 1 ? '/' + pathParts.slice(1).join('/') : ''}`;
+            }
+            else if (pathParts[0] === 'auth' || pathParts[0] === 'login' || pathParts[0] === 'signup') {
+                serviceName = 'auth';
+                targetPath = `/${pathParts.join('/')}`;
+            }
+            else if (pathParts[0] === 'users' || pathParts[0] === 'roles' || pathParts[0] === 'permissions') {
+                serviceName = 'users';
+                targetPath = `/${pathParts.join('/')}`;
+            }
+            else {
+                throw new Error(`Unknown API endpoint: ${pathParts[0]}`);
+            }
+        }
+        else if (req.path.startsWith('/tenants/')) {
+            serviceName = 'admin';
+            targetPath = req.path;
+        }
+        else if (req.path.startsWith('/admin/')) {
+            serviceName = 'admin';
+            targetPath = req.path.replace('/admin', '');
+        }
+        else if (req.path.startsWith('/auth/')) {
+            serviceName = 'auth';
+            targetPath = req.path.replace('/auth', '');
+        }
+        else if (req.path.startsWith('/users/')) {
+            serviceName = 'users';
+            targetPath = req.path.replace('/users', '');
+        }
+        else {
+            const [_, firstSegment, ...pathParts] = req.path.split('/');
+            serviceName = firstSegment;
+            targetPath = `/${pathParts.join('/')}`;
+        }
+        const baseUrl = this.serviceMap[serviceName];
+        if (!baseUrl) {
+            throw new Error(`Unknown service: ${serviceName}`);
+        }
+        const targetUrl = `${baseUrl}${targetPath}`;
+        const method = req.method.toLowerCase();
+        const headers = { ...req.headers };
+        delete headers['host'];
+        delete headers['content-length'];
+        let payload;
+        if (req.is('multipart/form-data')) {
+            const files = req.files;
+            const formData = new form_data_1.default();
+            for (const [key, value] of Object.entries(req.body)) {
+                formData.append(key, value);
+            }
+            if (files) {
+                for (const [key, fileList] of Object.entries(files)) {
+                    const fileArray = Array.isArray(fileList) ? fileList : [fileList];
+                    for (const file of fileArray) {
+                        formData.append(key, file.buffer, file.originalname);
+                    }
+                }
+            }
+            payload = formData;
+            Object.assign(headers, formData.getHeaders());
+        }
+        else {
+            payload = { ...req.body };
+            headers['content-type'] = 'application/json';
+        }
+        try {
+            const response = await (0, rxjs_1.firstValueFrom)(this.httpService.request({
+                url: targetUrl,
+                method,
+                data: payload,
+                headers,
+                params: req.query,
+                timeout: 30_000,
+                maxBodyLength: Infinity,
+                maxContentLength: Infinity,
+                validateStatus: () => true,
+            }));
+            return response.data;
+        }
+        catch (error) {
+            this.logger.error(`Error forwarding request to ${serviceName}: ${error.message}`);
+            if (error.code === 'ECONNABORTED') {
+                throw new Error(`Request to ${serviceName} timed out (30s)`);
+            }
+            if (error.response) {
+                return {
+                    statusCode: error.response.status, message: error.response.data,
+                };
+            }
+            throw error;
+        }
+    }
+};
+exports.GatewayService = GatewayService;
+exports.GatewayService = GatewayService = GatewayService_1 = __decorate([
+    (0, common_1.Injectable)(),
+    __metadata("design:paramtypes", [typeof (_a = typeof axios_1.HttpService !== "undefined" && axios_1.HttpService) === "function" ? _a : Object])
+], GatewayService);
+
+
+/***/ }),
+
+/***/ "./libs/commons/src/commons.module.ts":
+/*!********************************************!*\
+  !*** ./libs/commons/src/commons.module.ts ***!
+  \********************************************/
+/***/ (function(__unused_webpack_module, exports, __webpack_require__) {
+
+
+var __decorate = (this && this.__decorate) || function (decorators, target, key, desc) {
+    var c = arguments.length, r = c < 3 ? target : desc === null ? desc = Object.getOwnPropertyDescriptor(target, key) : desc, d;
+    if (typeof Reflect === "object" && typeof Reflect.decorate === "function") r = Reflect.decorate(decorators, target, key, desc);
+    else for (var i = decorators.length - 1; i >= 0; i--) if (d = decorators[i]) r = (c < 3 ? d(r) : c > 3 ? d(target, key, r) : d(target, key)) || r;
+    return c > 3 && r && Object.defineProperty(target, key, r), r;
+};
+Object.defineProperty(exports, "__esModule", ({ value: true }));
+exports.CommonsModule = void 0;
+const common_1 = __webpack_require__(/*! @nestjs/common */ "@nestjs/common");
+const commons_service_1 = __webpack_require__(/*! ./commons.service */ "./libs/commons/src/commons.service.ts");
+const email_service_1 = __webpack_require__(/*! ./services/email.service */ "./libs/commons/src/services/email.service.ts");
+let CommonsModule = class CommonsModule {
+};
+exports.CommonsModule = CommonsModule;
+exports.CommonsModule = CommonsModule = __decorate([
+    (0, common_1.Module)({
+        providers: [commons_service_1.CommonsService, email_service_1.EmailService],
+        exports: [commons_service_1.CommonsService, email_service_1.EmailService],
+    })
+], CommonsModule);
+
+
+/***/ }),
+
+/***/ "./libs/commons/src/commons.service.ts":
+/*!*********************************************!*\
+  !*** ./libs/commons/src/commons.service.ts ***!
+  \*********************************************/
+/***/ (function(__unused_webpack_module, exports, __webpack_require__) {
+
+
+var __decorate = (this && this.__decorate) || function (decorators, target, key, desc) {
+    var c = arguments.length, r = c < 3 ? target : desc === null ? desc = Object.getOwnPropertyDescriptor(target, key) : desc, d;
+    if (typeof Reflect === "object" && typeof Reflect.decorate === "function") r = Reflect.decorate(decorators, target, key, desc);
+    else for (var i = decorators.length - 1; i >= 0; i--) if (d = decorators[i]) r = (c < 3 ? d(r) : c > 3 ? d(target, key, r) : d(target, key)) || r;
+    return c > 3 && r && Object.defineProperty(target, key, r), r;
+};
+Object.defineProperty(exports, "__esModule", ({ value: true }));
+exports.CommonsService = void 0;
+const common_1 = __webpack_require__(/*! @nestjs/common */ "@nestjs/common");
+let CommonsService = class CommonsService {
+};
+exports.CommonsService = CommonsService;
+exports.CommonsService = CommonsService = __decorate([
+    (0, common_1.Injectable)()
+], CommonsService);
+
+
+/***/ }),
+
+/***/ "./libs/commons/src/decorators/guard.decorator.ts":
+/*!********************************************************!*\
+  !*** ./libs/commons/src/decorators/guard.decorator.ts ***!
+  \********************************************************/
 /***/ ((__unused_webpack_module, exports, __webpack_require__) => {
 
 
 Object.defineProperty(exports, "__esModule", ({ value: true }));
 exports.Public = exports.IS_PUBLIC_KEY = void 0;
-const common_1 = __webpack_require__(3);
+const common_1 = __webpack_require__(/*! @nestjs/common */ "@nestjs/common");
 exports.IS_PUBLIC_KEY = 'isPublic';
 const Public = () => (0, common_1.SetMetadata)(exports.IS_PUBLIC_KEY, true);
 exports.Public = Public;
 
 
 /***/ }),
-/* 12 */
+
+/***/ "./libs/commons/src/decorators/permission.decorator.ts":
+/*!*************************************************************!*\
+  !*** ./libs/commons/src/decorators/permission.decorator.ts ***!
+  \*************************************************************/
+/***/ ((__unused_webpack_module, exports, __webpack_require__) => {
+
+
+Object.defineProperty(exports, "__esModule", ({ value: true }));
+exports.RequireAnyPermission = exports.RequirePermission = exports.REQUIRE_PERMISSION_KEY = exports.PERMISSIONS_KEY = void 0;
+const common_1 = __webpack_require__(/*! @nestjs/common */ "@nestjs/common");
+exports.PERMISSIONS_KEY = 'permissions';
+exports.REQUIRE_PERMISSION_KEY = 'requirePermission';
+const RequirePermission = (permissionName) => (0, common_1.SetMetadata)(exports.REQUIRE_PERMISSION_KEY, permissionName);
+exports.RequirePermission = RequirePermission;
+const RequireAnyPermission = (...permissionNames) => (0, common_1.SetMetadata)(exports.PERMISSIONS_KEY, permissionNames);
+exports.RequireAnyPermission = RequireAnyPermission;
+
+
+/***/ }),
+
+/***/ "./libs/commons/src/decorators/tenant.decorator.ts":
+/*!*********************************************************!*\
+  !*** ./libs/commons/src/decorators/tenant.decorator.ts ***!
+  \*********************************************************/
+/***/ ((__unused_webpack_module, exports, __webpack_require__) => {
+
+
+Object.defineProperty(exports, "__esModule", ({ value: true }));
+exports.Tenant = void 0;
+const common_1 = __webpack_require__(/*! @nestjs/common */ "@nestjs/common");
+exports.Tenant = (0, common_1.createParamDecorator)((data, ctx) => {
+    const request = ctx.switchToHttp().getRequest();
+    const tenantId = request.headers['x-tenant-id'];
+    if (!tenantId)
+        throw new common_1.BadRequestException('Missing X-Tenant-ID header');
+    return tenantId;
+});
+
+
+/***/ }),
+
+/***/ "./libs/commons/src/guard/jwt.auth.guard.ts":
+/*!**************************************************!*\
+  !*** ./libs/commons/src/guard/jwt.auth.guard.ts ***!
+  \**************************************************/
+/***/ (function(__unused_webpack_module, exports, __webpack_require__) {
+
+
+var __decorate = (this && this.__decorate) || function (decorators, target, key, desc) {
+    var c = arguments.length, r = c < 3 ? target : desc === null ? desc = Object.getOwnPropertyDescriptor(target, key) : desc, d;
+    if (typeof Reflect === "object" && typeof Reflect.decorate === "function") r = Reflect.decorate(decorators, target, key, desc);
+    else for (var i = decorators.length - 1; i >= 0; i--) if (d = decorators[i]) r = (c < 3 ? d(r) : c > 3 ? d(target, key, r) : d(target, key)) || r;
+    return c > 3 && r && Object.defineProperty(target, key, r), r;
+};
+var __metadata = (this && this.__metadata) || function (k, v) {
+    if (typeof Reflect === "object" && typeof Reflect.metadata === "function") return Reflect.metadata(k, v);
+};
+var __param = (this && this.__param) || function (paramIndex, decorator) {
+    return function (target, key) { decorator(target, key, paramIndex); }
+};
+var _a, _b, _c;
+Object.defineProperty(exports, "__esModule", ({ value: true }));
+exports.JwtAuthGuard = void 0;
+const common_1 = __webpack_require__(/*! @nestjs/common */ "@nestjs/common");
+const core_1 = __webpack_require__(/*! @nestjs/core */ "@nestjs/core");
+const jwt_1 = __webpack_require__(/*! @nestjs/jwt */ "@nestjs/jwt");
+const config_1 = __webpack_require__(/*! @nestjs/config */ "@nestjs/config");
+const guard_decorator_1 = __webpack_require__(/*! @app/commons/decorators/guard.decorator */ "./libs/commons/src/decorators/guard.decorator.ts");
+let JwtAuthGuard = class JwtAuthGuard {
+    jwtService;
+    configService;
+    reflector;
+    tenantConnectionFactory;
+    constructor(jwtService, configService, reflector, tenantConnectionFactory) {
+        this.jwtService = jwtService;
+        this.configService = configService;
+        this.reflector = reflector;
+        this.tenantConnectionFactory = tenantConnectionFactory;
+    }
+    async canActivate(context) {
+        const request = context.switchToHttp().getRequest();
+        let tenantId = request.headers['x-tenant-id'];
+        if (!tenantId) {
+            tenantId = this.configService.get('SUPER_ADMIN_TENANT_ID') ||
+                '9923a60e-1049-412c-a67c-386157b63ed8';
+        }
+        request.tenantId = tenantId;
+        const isPublic = this.reflector.getAllAndOverride(guard_decorator_1.IS_PUBLIC_KEY, [
+            context.getHandler(),
+            context.getClass(),
+        ]);
+        if (isPublic) {
+            return true;
+        }
+        const authHeader = request.headers['authorization'];
+        if (!authHeader)
+            throw new common_1.UnauthorizedException('Missing Authorization header');
+        const [, token] = authHeader.split(' ');
+        if (!token)
+            throw new common_1.UnauthorizedException('Invalid token format');
+        try {
+            const payload = this.jwtService.verify(token, {
+                secret: this.configService.get('JWT_SECRET'),
+            });
+            if (this.tenantConnectionFactory) {
+                const isTokenValid = await this.validateTokenInDatabase(tenantId, token, payload.userId || payload.sub);
+                if (!isTokenValid) {
+                    throw new common_1.UnauthorizedException('Session has been revoked. Please login again.');
+                }
+            }
+            request.user = payload;
+            return true;
+        }
+        catch (err) {
+            if (err instanceof common_1.UnauthorizedException) {
+                throw err;
+            }
+            throw new common_1.UnauthorizedException('Invalid or expired token');
+        }
+    }
+    async validateTokenInDatabase(tenantId, token, userId) {
+        try {
+            const dataSource = await this.tenantConnectionFactory(tenantId, 'auth');
+            const authSchema = this.configService.get('DB_SCHEMA_AUTH') || 'auth';
+            const result = await dataSource.query(`SELECT id, is_active, is_revoked, is_expired, expires_at 
+                 FROM "${authSchema}"."auth_tokens" 
+                 WHERE token = $1 AND user_id = $2 
+                 LIMIT 1`, [token, userId]);
+            if (!result || result.length === 0) {
+                return true;
+            }
+            const tokenRecord = result[0];
+            if (!tokenRecord.is_active || tokenRecord.is_revoked || tokenRecord.is_expired) {
+                return false;
+            }
+            if (tokenRecord.expires_at && new Date(tokenRecord.expires_at) < new Date()) {
+                return false;
+            }
+            return true;
+        }
+        catch (error) {
+            console.error(`Token validation error: ${error.message}`);
+            return true;
+        }
+    }
+};
+exports.JwtAuthGuard = JwtAuthGuard;
+exports.JwtAuthGuard = JwtAuthGuard = __decorate([
+    (0, common_1.Injectable)(),
+    __param(3, (0, common_1.Optional)()),
+    __param(3, (0, common_1.Inject)('TENANT_CONNECTION_FACTORY')),
+    __metadata("design:paramtypes", [typeof (_a = typeof jwt_1.JwtService !== "undefined" && jwt_1.JwtService) === "function" ? _a : Object, typeof (_b = typeof config_1.ConfigService !== "undefined" && config_1.ConfigService) === "function" ? _b : Object, typeof (_c = typeof core_1.Reflector !== "undefined" && core_1.Reflector) === "function" ? _c : Object, Function])
+], JwtAuthGuard);
+
+
+/***/ }),
+
+/***/ "./libs/commons/src/index.ts":
+/*!***********************************!*\
+  !*** ./libs/commons/src/index.ts ***!
+  \***********************************/
 /***/ (function(__unused_webpack_module, exports, __webpack_require__) {
 
 
@@ -860,18 +1066,22 @@ var __exportStar = (this && this.__exportStar) || function(m, exports) {
     for (var p in m) if (p !== "default" && !Object.prototype.hasOwnProperty.call(exports, p)) __createBinding(exports, m, p);
 };
 Object.defineProperty(exports, "__esModule", ({ value: true }));
-__exportStar(__webpack_require__(13), exports);
-__exportStar(__webpack_require__(14), exports);
-__exportStar(__webpack_require__(11), exports);
-__exportStar(__webpack_require__(16), exports);
-__exportStar(__webpack_require__(17), exports);
-__exportStar(__webpack_require__(18), exports);
-__exportStar(__webpack_require__(20), exports);
-__exportStar(__webpack_require__(15), exports);
+__exportStar(__webpack_require__(/*! ./commons.module */ "./libs/commons/src/commons.module.ts"), exports);
+__exportStar(__webpack_require__(/*! ./commons.service */ "./libs/commons/src/commons.service.ts"), exports);
+__exportStar(__webpack_require__(/*! ./decorators/guard.decorator */ "./libs/commons/src/decorators/guard.decorator.ts"), exports);
+__exportStar(__webpack_require__(/*! ./decorators/permission.decorator */ "./libs/commons/src/decorators/permission.decorator.ts"), exports);
+__exportStar(__webpack_require__(/*! ./decorators/tenant.decorator */ "./libs/commons/src/decorators/tenant.decorator.ts"), exports);
+__exportStar(__webpack_require__(/*! ./guard/jwt.auth.guard */ "./libs/commons/src/guard/jwt.auth.guard.ts"), exports);
+__exportStar(__webpack_require__(/*! ./middleware/tenant.middleware */ "./libs/commons/src/middleware/tenant.middleware.ts"), exports);
+__exportStar(__webpack_require__(/*! ./services/email.service */ "./libs/commons/src/services/email.service.ts"), exports);
 
 
 /***/ }),
-/* 13 */
+
+/***/ "./libs/commons/src/middleware/tenant.middleware.ts":
+/*!**********************************************************!*\
+  !*** ./libs/commons/src/middleware/tenant.middleware.ts ***!
+  \**********************************************************/
 /***/ (function(__unused_webpack_module, exports, __webpack_require__) {
 
 
@@ -881,46 +1091,45 @@ var __decorate = (this && this.__decorate) || function (decorators, target, key,
     else for (var i = decorators.length - 1; i >= 0; i--) if (d = decorators[i]) r = (c < 3 ? d(r) : c > 3 ? d(target, key, r) : d(target, key)) || r;
     return c > 3 && r && Object.defineProperty(target, key, r), r;
 };
-Object.defineProperty(exports, "__esModule", ({ value: true }));
-exports.CommonsModule = void 0;
-const common_1 = __webpack_require__(3);
-const commons_service_1 = __webpack_require__(14);
-const email_service_1 = __webpack_require__(15);
-let CommonsModule = class CommonsModule {
+var __metadata = (this && this.__metadata) || function (k, v) {
+    if (typeof Reflect === "object" && typeof Reflect.metadata === "function") return Reflect.metadata(k, v);
 };
-exports.CommonsModule = CommonsModule;
-exports.CommonsModule = CommonsModule = __decorate([
-    (0, common_1.Module)({
-        providers: [commons_service_1.CommonsService, email_service_1.EmailService],
-        exports: [commons_service_1.CommonsService, email_service_1.EmailService],
-    })
-], CommonsModule);
+var _a;
+Object.defineProperty(exports, "__esModule", ({ value: true }));
+exports.TenantMiddleware = void 0;
+const common_1 = __webpack_require__(/*! @nestjs/common */ "@nestjs/common");
+const config_1 = __webpack_require__(/*! @nestjs/config */ "@nestjs/config");
+let TenantMiddleware = class TenantMiddleware {
+    configService;
+    superAdminTenantId;
+    constructor(configService) {
+        this.configService = configService;
+        this.superAdminTenantId = this.configService.get('SUPER_ADMIN_TENANT_ID') ||
+            this.configService.get('superAdminTenantId') ||
+            '9923a60e-1049-412c-a67c-386157b63ed8';
+    }
+    use(req, res, next) {
+        let tenantId = req.headers['x-tenant-id'];
+        if (!tenantId) {
+            tenantId = this.superAdminTenantId;
+        }
+        req.tenantId = tenantId;
+        next();
+    }
+};
+exports.TenantMiddleware = TenantMiddleware;
+exports.TenantMiddleware = TenantMiddleware = __decorate([
+    (0, common_1.Injectable)(),
+    __metadata("design:paramtypes", [typeof (_a = typeof config_1.ConfigService !== "undefined" && config_1.ConfigService) === "function" ? _a : Object])
+], TenantMiddleware);
 
 
 /***/ }),
-/* 14 */
-/***/ (function(__unused_webpack_module, exports, __webpack_require__) {
 
-
-var __decorate = (this && this.__decorate) || function (decorators, target, key, desc) {
-    var c = arguments.length, r = c < 3 ? target : desc === null ? desc = Object.getOwnPropertyDescriptor(target, key) : desc, d;
-    if (typeof Reflect === "object" && typeof Reflect.decorate === "function") r = Reflect.decorate(decorators, target, key, desc);
-    else for (var i = decorators.length - 1; i >= 0; i--) if (d = decorators[i]) r = (c < 3 ? d(r) : c > 3 ? d(target, key, r) : d(target, key)) || r;
-    return c > 3 && r && Object.defineProperty(target, key, r), r;
-};
-Object.defineProperty(exports, "__esModule", ({ value: true }));
-exports.CommonsService = void 0;
-const common_1 = __webpack_require__(3);
-let CommonsService = class CommonsService {
-};
-exports.CommonsService = CommonsService;
-exports.CommonsService = CommonsService = __decorate([
-    (0, common_1.Injectable)()
-], CommonsService);
-
-
-/***/ }),
-/* 15 */
+/***/ "./libs/commons/src/services/email.service.ts":
+/*!****************************************************!*\
+  !*** ./libs/commons/src/services/email.service.ts ***!
+  \****************************************************/
 /***/ (function(__unused_webpack_module, exports, __webpack_require__) {
 
 
@@ -937,8 +1146,8 @@ var EmailService_1;
 var _a;
 Object.defineProperty(exports, "__esModule", ({ value: true }));
 exports.EmailService = void 0;
-const common_1 = __webpack_require__(3);
-const config_1 = __webpack_require__(5);
+const common_1 = __webpack_require__(/*! @nestjs/common */ "@nestjs/common");
+const config_1 = __webpack_require__(/*! @nestjs/config */ "@nestjs/config");
 let EmailService = EmailService_1 = class EmailService {
     configService;
     logger = new common_1.Logger(EmailService_1.name);
@@ -1088,178 +1297,108 @@ exports.EmailService = EmailService = EmailService_1 = __decorate([
 
 
 /***/ }),
-/* 16 */
-/***/ ((__unused_webpack_module, exports, __webpack_require__) => {
 
+/***/ "@nestjs/axios":
+/*!********************************!*\
+  !*** external "@nestjs/axios" ***!
+  \********************************/
+/***/ ((module) => {
 
-Object.defineProperty(exports, "__esModule", ({ value: true }));
-exports.RequireAnyPermission = exports.RequirePermission = exports.REQUIRE_PERMISSION_KEY = exports.PERMISSIONS_KEY = void 0;
-const common_1 = __webpack_require__(3);
-exports.PERMISSIONS_KEY = 'permissions';
-exports.REQUIRE_PERMISSION_KEY = 'requirePermission';
-const RequirePermission = (permissionName) => (0, common_1.SetMetadata)(exports.REQUIRE_PERMISSION_KEY, permissionName);
-exports.RequirePermission = RequirePermission;
-const RequireAnyPermission = (...permissionNames) => (0, common_1.SetMetadata)(exports.PERMISSIONS_KEY, permissionNames);
-exports.RequireAnyPermission = RequireAnyPermission;
-
+module.exports = require("@nestjs/axios");
 
 /***/ }),
-/* 17 */
-/***/ ((__unused_webpack_module, exports, __webpack_require__) => {
 
+/***/ "@nestjs/common":
+/*!*********************************!*\
+  !*** external "@nestjs/common" ***!
+  \*********************************/
+/***/ ((module) => {
 
-Object.defineProperty(exports, "__esModule", ({ value: true }));
-exports.Tenant = void 0;
-const common_1 = __webpack_require__(3);
-exports.Tenant = (0, common_1.createParamDecorator)((data, ctx) => {
-    const request = ctx.switchToHttp().getRequest();
-    const tenantId = request.headers['x-tenant-id'];
-    if (!tenantId)
-        throw new common_1.BadRequestException('Missing X-Tenant-ID header');
-    return tenantId;
-});
-
+module.exports = require("@nestjs/common");
 
 /***/ }),
-/* 18 */
-/***/ (function(__unused_webpack_module, exports, __webpack_require__) {
 
+/***/ "@nestjs/config":
+/*!*********************************!*\
+  !*** external "@nestjs/config" ***!
+  \*********************************/
+/***/ ((module) => {
 
-var __decorate = (this && this.__decorate) || function (decorators, target, key, desc) {
-    var c = arguments.length, r = c < 3 ? target : desc === null ? desc = Object.getOwnPropertyDescriptor(target, key) : desc, d;
-    if (typeof Reflect === "object" && typeof Reflect.decorate === "function") r = Reflect.decorate(decorators, target, key, desc);
-    else for (var i = decorators.length - 1; i >= 0; i--) if (d = decorators[i]) r = (c < 3 ? d(r) : c > 3 ? d(target, key, r) : d(target, key)) || r;
-    return c > 3 && r && Object.defineProperty(target, key, r), r;
-};
-var __metadata = (this && this.__metadata) || function (k, v) {
-    if (typeof Reflect === "object" && typeof Reflect.metadata === "function") return Reflect.metadata(k, v);
-};
-var _a, _b, _c;
-Object.defineProperty(exports, "__esModule", ({ value: true }));
-exports.JwtAuthGuard = void 0;
-const common_1 = __webpack_require__(3);
-const core_1 = __webpack_require__(1);
-const jwt_1 = __webpack_require__(19);
-const config_1 = __webpack_require__(5);
-const guard_decorator_1 = __webpack_require__(11);
-let JwtAuthGuard = class JwtAuthGuard {
-    jwtService;
-    configService;
-    reflector;
-    constructor(jwtService, configService, reflector) {
-        this.jwtService = jwtService;
-        this.configService = configService;
-        this.reflector = reflector;
-    }
-    canActivate(context) {
-        const request = context.switchToHttp().getRequest();
-        let tenantId = request.headers['x-tenant-id'];
-        if (!tenantId) {
-            tenantId = this.configService.get('SUPER_ADMIN_TENANT_ID') ||
-                '9923a60e-1049-412c-a67c-386157b63ed8';
-        }
-        request.tenantId = tenantId;
-        const isPublic = this.reflector.getAllAndOverride(guard_decorator_1.IS_PUBLIC_KEY, [
-            context.getHandler(),
-            context.getClass(),
-        ]);
-        if (isPublic) {
-            return true;
-        }
-        const authHeader = request.headers['authorization'];
-        if (!authHeader)
-            throw new common_1.UnauthorizedException('Missing Authorization header');
-        const [, token] = authHeader.split(' ');
-        if (!token)
-            throw new common_1.UnauthorizedException('Invalid token format');
-        try {
-            request.user = this.jwtService.verify(token, {
-                secret: this.configService.get('JWT_SECRET'),
-            });
-            return true;
-        }
-        catch (err) {
-            throw new common_1.UnauthorizedException('Invalid or expired token');
-        }
-    }
-};
-exports.JwtAuthGuard = JwtAuthGuard;
-exports.JwtAuthGuard = JwtAuthGuard = __decorate([
-    (0, common_1.Injectable)(),
-    __metadata("design:paramtypes", [typeof (_a = typeof jwt_1.JwtService !== "undefined" && jwt_1.JwtService) === "function" ? _a : Object, typeof (_b = typeof config_1.ConfigService !== "undefined" && config_1.ConfigService) === "function" ? _b : Object, typeof (_c = typeof core_1.Reflector !== "undefined" && core_1.Reflector) === "function" ? _c : Object])
-], JwtAuthGuard);
-
+module.exports = require("@nestjs/config");
 
 /***/ }),
-/* 19 */
+
+/***/ "@nestjs/core":
+/*!*******************************!*\
+  !*** external "@nestjs/core" ***!
+  \*******************************/
+/***/ ((module) => {
+
+module.exports = require("@nestjs/core");
+
+/***/ }),
+
+/***/ "@nestjs/jwt":
+/*!******************************!*\
+  !*** external "@nestjs/jwt" ***!
+  \******************************/
 /***/ ((module) => {
 
 module.exports = require("@nestjs/jwt");
 
 /***/ }),
-/* 20 */
-/***/ (function(__unused_webpack_module, exports, __webpack_require__) {
 
+/***/ "@nestjs/swagger":
+/*!**********************************!*\
+  !*** external "@nestjs/swagger" ***!
+  \**********************************/
+/***/ ((module) => {
 
-var __decorate = (this && this.__decorate) || function (decorators, target, key, desc) {
-    var c = arguments.length, r = c < 3 ? target : desc === null ? desc = Object.getOwnPropertyDescriptor(target, key) : desc, d;
-    if (typeof Reflect === "object" && typeof Reflect.decorate === "function") r = Reflect.decorate(decorators, target, key, desc);
-    else for (var i = decorators.length - 1; i >= 0; i--) if (d = decorators[i]) r = (c < 3 ? d(r) : c > 3 ? d(target, key, r) : d(target, key)) || r;
-    return c > 3 && r && Object.defineProperty(target, key, r), r;
-};
-var __metadata = (this && this.__metadata) || function (k, v) {
-    if (typeof Reflect === "object" && typeof Reflect.metadata === "function") return Reflect.metadata(k, v);
-};
-var _a;
-Object.defineProperty(exports, "__esModule", ({ value: true }));
-exports.TenantMiddleware = void 0;
-const common_1 = __webpack_require__(3);
-const config_1 = __webpack_require__(5);
-let TenantMiddleware = class TenantMiddleware {
-    configService;
-    superAdminTenantId;
-    constructor(configService) {
-        this.configService = configService;
-        this.superAdminTenantId = this.configService.get('SUPER_ADMIN_TENANT_ID') ||
-            this.configService.get('superAdminTenantId') ||
-            '9923a60e-1049-412c-a67c-386157b63ed8';
-    }
-    use(req, res, next) {
-        let tenantId = req.headers['x-tenant-id'];
-        if (!tenantId) {
-            tenantId = this.superAdminTenantId;
-        }
-        req.tenantId = tenantId;
-        next();
-    }
-};
-exports.TenantMiddleware = TenantMiddleware;
-exports.TenantMiddleware = TenantMiddleware = __decorate([
-    (0, common_1.Injectable)(),
-    __metadata("design:paramtypes", [typeof (_a = typeof config_1.ConfigService !== "undefined" && config_1.ConfigService) === "function" ? _a : Object])
-], TenantMiddleware);
-
+module.exports = require("@nestjs/swagger");
 
 /***/ }),
-/* 21 */
+
+/***/ "body-parser":
+/*!******************************!*\
+  !*** external "body-parser" ***!
+  \******************************/
 /***/ ((module) => {
 
 module.exports = require("body-parser");
 
 /***/ }),
-/* 22 */
+
+/***/ "form-data":
+/*!****************************!*\
+  !*** external "form-data" ***!
+  \****************************/
+/***/ ((module) => {
+
+module.exports = require("form-data");
+
+/***/ }),
+
+/***/ "multer":
+/*!*************************!*\
+  !*** external "multer" ***!
+  \*************************/
 /***/ ((module) => {
 
 module.exports = require("multer");
 
 /***/ }),
-/* 23 */
+
+/***/ "rxjs":
+/*!***********************!*\
+  !*** external "rxjs" ***!
+  \***********************/
 /***/ ((module) => {
 
-module.exports = require("@nestjs/swagger");
+module.exports = require("rxjs");
 
 /***/ })
-/******/ 	]);
+
+/******/ 	});
 /************************************************************************/
 /******/ 	// The module cache
 /******/ 	var __webpack_module_cache__ = {};
@@ -1290,7 +1429,7 @@ module.exports = require("@nestjs/swagger");
 /******/ 	// startup
 /******/ 	// Load entry module and return exports
 /******/ 	// This entry module is referenced by other modules so it can't be inlined
-/******/ 	var __webpack_exports__ = __webpack_require__(0);
+/******/ 	var __webpack_exports__ = __webpack_require__("./apps/gateway-service/src/main.ts");
 /******/ 	
 /******/ })()
 ;

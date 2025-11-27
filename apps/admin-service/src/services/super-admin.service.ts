@@ -35,11 +35,11 @@ export class SuperAdminService {
 
             const superAdminConfig = this.getSuperAdminConfig();
             
-            // Check if user already exists
+            // Check if user already exists by email OR mobile number
             const existingUser = await this.dataSource.query(`
                 SELECT id FROM "${schemaUser}"."users"
-                WHERE email = $1
-            `, [superAdminConfig.email]);
+                WHERE email = $1 OR mobile_number = $2
+            `, [superAdminConfig.email, superAdminConfig.mobileNumber]);
 
             let userId: string;
 
@@ -56,24 +56,44 @@ export class SuperAdminService {
             // Hash password
             const hashedPassword = await bcrypt.hash(superAdminConfig.password, 10);
 
-            // Insert user
-            const userResult = await this.dataSource.query(`
-                INSERT INTO "${schemaUser}"."users" 
-                (id, first_name, middle_name, last_name, full_name, mobile_number, user_name, email, password, is_active, is_deleted)
-                VALUES (gen_random_uuid(), $1, $2, $3, $4, $5, $6, $7, $8, true, false)
-                RETURNING id
-            `, [
-                superAdminConfig.firstName,
-                superAdminConfig.middleName,
-                superAdminConfig.lastName,
-                superAdminConfig.fullName,
-                superAdminConfig.mobileNumber,
-                superAdminConfig.userName,
-                superAdminConfig.email,
-                hashedPassword,
-            ]);
+            try {
+                // Insert user
+                const userResult = await this.dataSource.query(`
+                    INSERT INTO "${schemaUser}"."users" 
+                    (id, first_name, middle_name, last_name, full_name, mobile_number, user_name, email, password, is_active, is_deleted)
+                    VALUES (gen_random_uuid(), $1, $2, $3, $4, $5, $6, $7, $8, true, false)
+                    RETURNING id
+                `, [
+                    superAdminConfig.firstName,
+                    superAdminConfig.middleName,
+                    superAdminConfig.lastName,
+                    superAdminConfig.fullName,
+                    superAdminConfig.mobileNumber,
+                    superAdminConfig.userName,
+                    superAdminConfig.email,
+                    hashedPassword,
+                ]);
 
-            userId = userResult[0].id;
+                userId = userResult[0].id;
+            } catch (insertError: any) {
+                // Handle duplicate key error (user might have been created between check and insert)
+                if (insertError.code === '23505' || insertError.message?.includes('duplicate key')) {
+                    // User already exists, fetch it
+                    const existingUser = await this.dataSource.query(`
+                        SELECT id FROM "${schemaUser}"."users"
+                        WHERE email = $1 OR mobile_number = $2
+                    `, [superAdminConfig.email, superAdminConfig.mobileNumber]);
+                    
+                    if (existingUser.length > 0) {
+                        userId = existingUser[0].id;
+                        this.logger.log(`ℹ️  Super admin user already exists (caught duplicate): ${superAdminConfig.email}`);
+                    } else {
+                        throw insertError;
+                    }
+                } else {
+                    throw insertError;
+                }
+            }
 
             // Link user to ALL permission and SUPER_ADMIN role
             await this.ensureSuperAdminRoleAndPermissions(schemaUser, userId);

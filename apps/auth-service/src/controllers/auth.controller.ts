@@ -141,9 +141,23 @@ export class AuthController {
 
     @Put('change-password')
     @ApiBearerAuth()
-    @ApiOperation({ summary: 'Change password (required on first login)' })
+    @ApiOperation({ 
+        summary: 'Change password', 
+        description: 'Change user password. Requires current password verification. All previous sessions will be revoked for security.'
+    })
     @ApiBody({ type: ChangePasswordDto })
-    @ApiResponse({ status: 200, description: 'Password changed successfully' })
+    @ApiResponse({ 
+        status: 200, 
+        description: 'Password changed successfully. All previous sessions have been revoked.',
+        schema: {
+            type: 'object',
+            properties: {
+                message: { type: 'string', example: 'Password changed successfully' },
+                sessionsRevoked: { type: 'number', description: 'Number of sessions that were revoked' },
+            }
+        }
+    })
+    @ApiResponse({ status: 400, description: 'Bad request - password validation failed or new password same as current' })
     @ApiResponse({ status: 401, description: 'Unauthorized - invalid current password' })
     @ApiResponse({ status: 404, description: 'User not found' })
     async changePassword(@Req() req, @Body() changePasswordDto: ChangePasswordDto) {
@@ -155,18 +169,89 @@ export class AuthController {
         }
 
         try {
-            await this.authService.changePassword(
+            const result = await this.authService.changePassword(
                 tenantId,
                 userId,
                 changePasswordDto.currentPassword,
                 changePasswordDto.newPassword,
             );
-            return { message: 'Password changed successfully' };
+            return { 
+                message: 'Password changed successfully. Please login again with your new password.',
+                sessionsRevoked: result.sessionsRevoked,
+            };
         } catch (error) {
             if (error instanceof HttpException) {
                 throw error;
             }
             throw new HttpException('Password change failed', HttpStatus.INTERNAL_SERVER_ERROR);
+        }
+    }
+
+    @Post('logout')
+    @ApiBearerAuth()
+    @ApiOperation({ 
+        summary: 'Logout current session',
+        description: 'Invalidate the current access token'
+    })
+    @ApiResponse({ status: 200, description: 'Logged out successfully' })
+    @ApiResponse({ status: 401, description: 'Unauthorized' })
+    async logout(@Req() req) {
+        const tenantId = req.tenantId;
+        const userId = req.user?.userId || req.user?.sub;
+        const token = req.headers.authorization?.replace('Bearer ', '');
+
+        if (!userId || !token) {
+            throw new HttpException('User not authenticated', HttpStatus.UNAUTHORIZED);
+        }
+
+        try {
+            await this.authService.logout(tenantId, userId, token);
+            return { message: 'Logged out successfully' };
+        } catch (error) {
+            if (error instanceof HttpException) {
+                throw error;
+            }
+            throw new HttpException('Logout failed', HttpStatus.INTERNAL_SERVER_ERROR);
+        }
+    }
+
+    @Post('logout-all')
+    @ApiBearerAuth()
+    @ApiOperation({ 
+        summary: 'Logout from all devices',
+        description: 'Invalidate all active sessions for the user'
+    })
+    @ApiResponse({ 
+        status: 200, 
+        description: 'Logged out from all devices',
+        schema: {
+            type: 'object',
+            properties: {
+                message: { type: 'string', example: 'Logged out from all devices' },
+                sessionsRevoked: { type: 'number', description: 'Number of sessions that were revoked' },
+            }
+        }
+    })
+    @ApiResponse({ status: 401, description: 'Unauthorized' })
+    async logoutAllDevices(@Req() req) {
+        const tenantId = req.tenantId;
+        const userId = req.user?.userId || req.user?.sub;
+
+        if (!userId) {
+            throw new HttpException('User not authenticated', HttpStatus.UNAUTHORIZED);
+        }
+
+        try {
+            const result = await this.authService.logoutAllDevices(tenantId, userId);
+            return { 
+                message: 'Logged out from all devices',
+                sessionsRevoked: result.sessionsRevoked,
+            };
+        } catch (error) {
+            if (error instanceof HttpException) {
+                throw error;
+            }
+            throw new HttpException('Logout failed', HttpStatus.INTERNAL_SERVER_ERROR);
         }
     }
 

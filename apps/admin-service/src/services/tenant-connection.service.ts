@@ -1,11 +1,14 @@
 import {Injectable} from '@nestjs/common';
 import {DataSource, DataSourceOptions} from 'typeorm';
+import {ConfigService} from '@nestjs/config';
 import {Tenant} from "../entities/tenant.entity";
 
 
 @Injectable()
 export class TenantConnectionService {
     private connections: Map<string, DataSource> = new Map();
+
+    constructor(private readonly configService: ConfigService) {}
 
     /**
      * Get a TypeORM DataSource for a specific tenant.
@@ -20,8 +23,8 @@ export class TenantConnectionService {
 
         const options: DataSourceOptions = {
             type: 'postgres',
-            host: 'localhost',
-            port: 5432,
+            host: this.configService.get<string>('DB_HOST') || 'localhost',
+            port: parseInt(this.configService.get<string>('DB_PORT') || '5433', 10),
             username: tenant.dbUsername,
             password: tenant.dbPassword,
             database: tenant.dbName,
