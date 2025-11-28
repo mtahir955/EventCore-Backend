@@ -6,7 +6,8 @@
   "compilerOptions": {
     "assets": [],
     "watchAssets": true,
-    "webpack": true
+    "webpack": true,
+    "webpackConfigPath": "webpack.config.js"
   },
   "projects": {
     "admin-service": {

@@ -5,8 +5,15 @@ import { DocumentBuilder, SwaggerModule } from '@nestjs/swagger';
 import { ConfigService } from '@nestjs/config';
 import * as bodyParser from 'body-parser';
 
+// Suppress Node.js deprecation warnings
+process.removeAllListeners('warning');
+process.on('warning', () => {}); // Suppress all warnings
+
 async function bootstrap() {
-    const app = await NestFactory.create(AuthServiceModule);
+    // Suppress verbose NestJS logging during startup
+    const app = await NestFactory.create(AuthServiceModule, {
+        logger: ['error', 'warn'], // Only show errors and warnings
+    });
 
     // Global validation
     app.useGlobalPipes(new ValidationPipe({ whitelist: true }));

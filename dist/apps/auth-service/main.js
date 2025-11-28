@@ -1,11 +1,122 @@
 /******/ (() => { // webpackBootstrap
 /******/ 	"use strict";
-/******/ 	var __webpack_modules__ = ({
+/******/ 	var __webpack_modules__ = ([
+/* 0 */
+/***/ (function(__unused_webpack_module, exports, __webpack_require__) {
 
-/***/ "./apps/auth-service/src/auth-service.module.ts":
-/*!******************************************************!*\
-  !*** ./apps/auth-service/src/auth-service.module.ts ***!
-  \******************************************************/
+
+var __createBinding = (this && this.__createBinding) || (Object.create ? (function(o, m, k, k2) {
+    if (k2 === undefined) k2 = k;
+    var desc = Object.getOwnPropertyDescriptor(m, k);
+    if (!desc || ("get" in desc ? !m.__esModule : desc.writable || desc.configurable)) {
+      desc = { enumerable: true, get: function() { return m[k]; } };
+    }
+    Object.defineProperty(o, k2, desc);
+}) : (function(o, m, k, k2) {
+    if (k2 === undefined) k2 = k;
+    o[k2] = m[k];
+}));
+var __setModuleDefault = (this && this.__setModuleDefault) || (Object.create ? (function(o, v) {
+    Object.defineProperty(o, "default", { enumerable: true, value: v });
+}) : function(o, v) {
+    o["default"] = v;
+});
+var __importStar = (this && this.__importStar) || (function () {
+    var ownKeys = function(o) {
+        ownKeys = Object.getOwnPropertyNames || function (o) {
+            var ar = [];
+            for (var k in o) if (Object.prototype.hasOwnProperty.call(o, k)) ar[ar.length] = k;
+            return ar;
+        };
+        return ownKeys(o);
+    };
+    return function (mod) {
+        if (mod && mod.__esModule) return mod;
+        var result = {};
+        if (mod != null) for (var k = ownKeys(mod), i = 0; i < k.length; i++) if (k[i] !== "default") __createBinding(result, mod, k[i]);
+        __setModuleDefault(result, mod);
+        return result;
+    };
+})();
+Object.defineProperty(exports, "__esModule", ({ value: true }));
+const common_1 = __webpack_require__(1);
+const core_1 = __webpack_require__(2);
+const auth_service_module_1 = __webpack_require__(3);
+const swagger_1 = __webpack_require__(18);
+const config_1 = __webpack_require__(4);
+const bodyParser = __importStar(__webpack_require__(24));
+process.removeAllListeners('warning');
+process.on('warning', () => { });
+async function bootstrap() {
+    const app = await core_1.NestFactory.create(auth_service_module_1.AuthServiceModule, {
+        logger: ['error', 'warn'],
+    });
+    app.useGlobalPipes(new common_1.ValidationPipe({ whitelist: true }));
+    app.enableCors({
+        origin: '*',
+        methods: 'GET,HEAD,PUT,PATCH,POST,DELETE,OPTIONS',
+        allowedHeaders: 'Content-Type, Authorization, X-Tenant-ID, x-tenant-id',
+        credentials: true,
+    });
+    app.use(bodyParser.json({ limit: '50mb' }));
+    app.use(bodyParser.urlencoded({ limit: '50mb', extended: true }));
+    const configService = app.get(config_1.ConfigService);
+    const port = configService.get('AUTH_SERVICE_PORT') || 8081;
+    const SUPER_ADMIN_TENANT_ID = configService.get('SUPER_ADMIN_TENANT_ID') ||
+        configService.get('superAdminTenantId') ||
+        '9923a60e-1049-412c-a67c-386157b63ed8';
+    const swaggerConfig = new swagger_1.DocumentBuilder()
+        .setTitle('Event Core - Auth Service API')
+        .setDescription(`Handles user login, registration, and authentication. Default Tenant ID: ${SUPER_ADMIN_TENANT_ID}`)
+        .setVersion('1.0')
+        .addBearerAuth()
+        .addServer(`http://localhost:${port}`)
+        .addApiKey({
+        type: 'apiKey',
+        name: 'X-Tenant-ID',
+        in: 'header',
+        description: `Tenant ID for multi-tenancy. If not provided, defaults to Super Admin Tenant ID: ${SUPER_ADMIN_TENANT_ID}`,
+    }, 'X-Tenant-ID')
+        .build();
+    const document = swagger_1.SwaggerModule.createDocument(app, swaggerConfig);
+    swagger_1.SwaggerModule.setup('docs', app, document, {
+        swaggerOptions: {
+            persistAuthorization: true,
+            defaultModelsExpandDepth: -1,
+            requestInterceptor: (req) => {
+                if (!req.headers['x-tenant-id']) {
+                    req.headers['x-tenant-id'] = SUPER_ADMIN_TENANT_ID;
+                }
+                return req;
+            },
+        },
+        customSiteTitle: 'Event Core - Auth Service API',
+    });
+    app.getHttpAdapter().get('/docs-json', (req, res) => {
+        res.json(document);
+    });
+    await app.listen(port);
+    console.log(`🚀 Auth service running on port ${port}`);
+    console.log(`📚 Swagger available at http://localhost:${port}/docs`);
+    console.log(`📄 Swagger JSON available at http://localhost:${port}/docs-json`);
+}
+bootstrap();
+
+
+/***/ }),
+/* 1 */
+/***/ ((module) => {
+
+module.exports = require("@nestjs/common");
+
+/***/ }),
+/* 2 */
+/***/ ((module) => {
+
+module.exports = require("@nestjs/core");
+
+/***/ }),
+/* 3 */
 /***/ (function(__unused_webpack_module, exports, __webpack_require__) {
 
 
@@ -20,17 +131,17 @@ var __importDefault = (this && this.__importDefault) || function (mod) {
 };
 Object.defineProperty(exports, "__esModule", ({ value: true }));
 exports.AuthServiceModule = void 0;
-const common_1 = __webpack_require__(/*! @nestjs/common */ "@nestjs/common");
-const config_1 = __webpack_require__(/*! @nestjs/config */ "@nestjs/config");
-const configuration_1 = __importDefault(__webpack_require__(/*! @app/commons/config/configuration */ "./libs/commons/src/config/configuration.ts"));
-const jwt_1 = __webpack_require__(/*! @nestjs/jwt */ "@nestjs/jwt");
-const axios_1 = __webpack_require__(/*! @nestjs/axios */ "@nestjs/axios");
-const tenant_database_provider_1 = __webpack_require__(/*! ./tenant/tenant-database.provider */ "./apps/auth-service/src/tenant/tenant-database.provider.ts");
-const auth_controller_1 = __webpack_require__(/*! ./controllers/auth.controller */ "./apps/auth-service/src/controllers/auth.controller.ts");
-const auth_service_1 = __webpack_require__(/*! ./services/auth.service */ "./apps/auth-service/src/services/auth.service.ts");
-const tenant_middleware_1 = __webpack_require__(/*! @app/commons/middleware/tenant.middleware */ "./libs/commons/src/middleware/tenant.middleware.ts");
-const jwt_auth_guard_1 = __webpack_require__(/*! @app/commons/guard/jwt.auth.guard */ "./libs/commons/src/guard/jwt.auth.guard.ts");
-const core_1 = __webpack_require__(/*! @nestjs/core */ "@nestjs/core");
+const common_1 = __webpack_require__(1);
+const config_1 = __webpack_require__(4);
+const configuration_1 = __importDefault(__webpack_require__(5));
+const jwt_1 = __webpack_require__(6);
+const axios_1 = __webpack_require__(7);
+const tenant_database_provider_1 = __webpack_require__(8);
+const auth_controller_1 = __webpack_require__(11);
+const auth_service_1 = __webpack_require__(12);
+const tenant_middleware_1 = __webpack_require__(22);
+const jwt_auth_guard_1 = __webpack_require__(23);
+const core_1 = __webpack_require__(2);
 let AuthServiceModule = class AuthServiceModule {
     logger = console;
     configure(consumer) {
@@ -66,11 +177,276 @@ exports.AuthServiceModule = AuthServiceModule = __decorate([
 
 
 /***/ }),
+/* 4 */
+/***/ ((module) => {
 
-/***/ "./apps/auth-service/src/controllers/auth.controller.ts":
-/*!**************************************************************!*\
-  !*** ./apps/auth-service/src/controllers/auth.controller.ts ***!
-  \**************************************************************/
+module.exports = require("@nestjs/config");
+
+/***/ }),
+/* 5 */
+/***/ ((__unused_webpack_module, exports) => {
+
+
+Object.defineProperty(exports, "__esModule", ({ value: true }));
+exports["default"] = () => ({
+    db: {
+        type: process.env.DB_TYPE || 'postgres',
+        host: process.env.DB_HOST || 'localhost',
+        port: parseInt(process.env.DB_PORT ?? '5432', 10),
+        username: process.env.DB_USERNAME || 'postgres',
+        password: process.env.DB_PASSWORD || 'abcd1234',
+        name: process.env.DB_NAME || 'eventra_main',
+    }, jwt: {
+        secret: process.env.JWT_SECRET, expiration: process.env.JWT_EXPIRATION,
+    }, ports: {
+        admin: process.env.ADMIN_PORT, auth: process.env.AUTH_PORT,
+    },
+    superAdminTenantId: process.env.SUPER_ADMIN_TENANT_ID || '9923a60e-1049-412c-a67c-386157b63ed8',
+});
+
+
+/***/ }),
+/* 6 */
+/***/ ((module) => {
+
+module.exports = require("@nestjs/jwt");
+
+/***/ }),
+/* 7 */
+/***/ ((module) => {
+
+module.exports = require("@nestjs/axios");
+
+/***/ }),
+/* 8 */
+/***/ ((__unused_webpack_module, exports, __webpack_require__) => {
+
+
+Object.defineProperty(exports, "__esModule", ({ value: true }));
+exports.createTenantConnection = void 0;
+exports.closeAllConnections = closeAllConnections;
+const typeorm_1 = __webpack_require__(9);
+const auth_token_1 = __webpack_require__(10);
+const tenantConnections = new Map();
+let masterConnection = null;
+const createTenantConnection = (configService) => {
+    return async (tenantId, schema = 'admin') => {
+        const cacheKey = `${tenantId}-${schema}`;
+        if (tenantConnections.has(cacheKey)) {
+            const existing = tenantConnections.get(cacheKey);
+            if (!existing.isInitialized)
+                await existing.initialize();
+            return existing;
+        }
+        const superAdminTenantId = configService.get('SUPER_ADMIN_TENANT_ID') ||
+            configService.get('superAdminTenantId') ||
+            '9923a60e-1049-412c-a67c-386157b63ed8';
+        if (tenantId === superAdminTenantId) {
+            const masterConn = await getMasterConnection(configService);
+            const authSchema = configService.get('DB_SCHEMA_AUTH') || 'auth';
+            const options = {
+                type: 'postgres',
+                host: configService.get('DB_HOST', { infer: true }),
+                port: parseInt(configService.get('DB_PORT', { infer: true })),
+                username: configService.get('DB_USERNAME', { infer: true }),
+                password: configService.get('DB_PASSWORD', { infer: true }),
+                database: configService.get('DB_NAME', { infer: true }),
+                schema: schema === 'auth' ? authSchema : schema,
+                entities: [auth_token_1.AuthToken],
+                synchronize: true,
+            };
+            const dataSource = new typeorm_1.DataSource(options);
+            await dataSource.initialize();
+            if (schema === 'auth' && authSchema && authSchema !== 'public') {
+                await dataSource.query(`CREATE SCHEMA IF NOT EXISTS "${authSchema}"`);
+            }
+            tenantConnections.set(cacheKey, dataSource);
+            return dataSource;
+        }
+        const tenantInfo = await getTenantInfoFromMasterDB(tenantId, configService);
+        if (!tenantInfo) {
+            throw new Error(`Tenant with ID ${tenantId} not found in master database`);
+        }
+        const options = {
+            type: 'postgres',
+            host: configService.get('DB_HOST', { infer: true }),
+            port: parseInt(configService.get('DB_PORT', { infer: true })),
+            username: tenantInfo.db_username,
+            password: tenantInfo.db_password,
+            database: tenantInfo.db_name,
+            schema,
+            entities: [auth_token_1.AuthToken],
+            synchronize: true,
+        };
+        try {
+            const dataSource = new typeorm_1.DataSource(options);
+            await dataSource.initialize();
+            if (schema && schema !== 'public') {
+                await dataSource.query(`CREATE SCHEMA IF NOT EXISTS "${schema}"`);
+            }
+            tenantConnections.set(cacheKey, dataSource);
+            return dataSource;
+        }
+        catch (error) {
+            throw new Error(`Failed to connect to tenant database ${tenantInfo.db_name}: ${error.message}`);
+        }
+    };
+};
+exports.createTenantConnection = createTenantConnection;
+async function getMasterConnection(configService) {
+    if (masterConnection && masterConnection.isInitialized)
+        return masterConnection;
+    const options = {
+        type: configService.get('DB_TYPE', { infer: true }),
+        host: configService.get('DB_HOST', { infer: true }),
+        port: parseInt(configService.get('DB_PORT', { infer: true })),
+        username: configService.get('DB_USERNAME', { infer: true }),
+        password: configService.get('DB_PASSWORD', { infer: true }),
+        database: configService.get('DB_NAME', { infer: true }),
+        schema: configService.get('DB_SCHEMA_ADMIN', { infer: true }),
+        entities: [],
+    };
+    masterConnection = new typeorm_1.DataSource(options);
+    await masterConnection.initialize();
+    return masterConnection;
+}
+async function getTenantInfoFromMasterDB(tenantId, configService) {
+    const masterConn = await getMasterConnection(configService);
+    const result = await masterConn.query(`SELECT db_name, db_username, db_password, schemas, status, is_deleted
+                                           FROM admin.tenants
+                                           WHERE id = $1`, [tenantId]);
+    if (result.length === 0)
+        return null;
+    const tenant = result[0];
+    if (tenant.is_deleted === true) {
+        throw new Error(`Tenant has been deleted. Please contact administrator.`);
+    }
+    if (tenant.status !== 'ACTIVE') {
+        throw new Error(`Tenant is suspended (status: ${tenant.status}). Please contact administrator.`);
+    }
+    return {
+        db_name: tenant.db_name,
+        db_username: tenant.db_username,
+        db_password: tenant.db_password,
+        schemas: tenant.schemas,
+        status: tenant.status,
+    };
+}
+async function closeAllConnections() {
+    const logger = console;
+    logger.log('🔄 Closing all tenant database connections...');
+    let closedCount = 0;
+    for (const [key, connection] of tenantConnections.entries()) {
+        try {
+            if (connection && connection.isInitialized) {
+                await connection.destroy();
+                closedCount++;
+                logger.log(`✅ Closed tenant connection: ${key}`);
+            }
+        }
+        catch (error) {
+            logger.error(`❌ Error closing tenant connection ${key}: ${error.message}`);
+        }
+    }
+    tenantConnections.clear();
+    if (masterConnection && masterConnection.isInitialized) {
+        try {
+            await masterConnection.destroy();
+            masterConnection = null;
+            logger.log('✅ Closed master database connection');
+        }
+        catch (error) {
+            logger.error(`❌ Error closing master connection: ${error.message}`);
+        }
+    }
+    logger.log(`✅ Closed ${closedCount} tenant connection(s) and master connection`);
+}
+
+
+/***/ }),
+/* 9 */
+/***/ ((module) => {
+
+module.exports = require("typeorm");
+
+/***/ }),
+/* 10 */
+/***/ (function(__unused_webpack_module, exports, __webpack_require__) {
+
+
+var __decorate = (this && this.__decorate) || function (decorators, target, key, desc) {
+    var c = arguments.length, r = c < 3 ? target : desc === null ? desc = Object.getOwnPropertyDescriptor(target, key) : desc, d;
+    if (typeof Reflect === "object" && typeof Reflect.decorate === "function") r = Reflect.decorate(decorators, target, key, desc);
+    else for (var i = decorators.length - 1; i >= 0; i--) if (d = decorators[i]) r = (c < 3 ? d(r) : c > 3 ? d(target, key, r) : d(target, key)) || r;
+    return c > 3 && r && Object.defineProperty(target, key, r), r;
+};
+var __metadata = (this && this.__metadata) || function (k, v) {
+    if (typeof Reflect === "object" && typeof Reflect.metadata === "function") return Reflect.metadata(k, v);
+};
+var _a, _b, _c, _d;
+Object.defineProperty(exports, "__esModule", ({ value: true }));
+exports.AuthToken = void 0;
+const typeorm_1 = __webpack_require__(9);
+let AuthToken = class AuthToken {
+    id;
+    userId;
+    token;
+    isActive;
+    isExpired;
+    isRevoked;
+    expiresAt;
+    revokedAt;
+    createdAt;
+    updatedAt;
+};
+exports.AuthToken = AuthToken;
+__decorate([
+    (0, typeorm_1.PrimaryGeneratedColumn)('uuid'),
+    __metadata("design:type", String)
+], AuthToken.prototype, "id", void 0);
+__decorate([
+    (0, typeorm_1.Column)({ name: 'user_id' }),
+    __metadata("design:type", String)
+], AuthToken.prototype, "userId", void 0);
+__decorate([
+    (0, typeorm_1.Column)(),
+    __metadata("design:type", String)
+], AuthToken.prototype, "token", void 0);
+__decorate([
+    (0, typeorm_1.Column)({ name: 'is_active', default: true }),
+    __metadata("design:type", Boolean)
+], AuthToken.prototype, "isActive", void 0);
+__decorate([
+    (0, typeorm_1.Column)({ name: 'is_expired', default: false }),
+    __metadata("design:type", Boolean)
+], AuthToken.prototype, "isExpired", void 0);
+__decorate([
+    (0, typeorm_1.Column)({ name: 'is_revoked', default: false }),
+    __metadata("design:type", Boolean)
+], AuthToken.prototype, "isRevoked", void 0);
+__decorate([
+    (0, typeorm_1.Column)({ name: 'expires_at', type: 'timestamp', nullable: true }),
+    __metadata("design:type", typeof (_a = typeof Date !== "undefined" && Date) === "function" ? _a : Object)
+], AuthToken.prototype, "expiresAt", void 0);
+__decorate([
+    (0, typeorm_1.Column)({ name: 'revoked_at', type: 'timestamp', nullable: true }),
+    __metadata("design:type", typeof (_b = typeof Date !== "undefined" && Date) === "function" ? _b : Object)
+], AuthToken.prototype, "revokedAt", void 0);
+__decorate([
+    (0, typeorm_1.CreateDateColumn)({ name: 'created_at' }),
+    __metadata("design:type", typeof (_c = typeof Date !== "undefined" && Date) === "function" ? _c : Object)
+], AuthToken.prototype, "createdAt", void 0);
+__decorate([
+    (0, typeorm_1.UpdateDateColumn)({ name: 'updated_at' }),
+    __metadata("design:type", typeof (_d = typeof Date !== "undefined" && Date) === "function" ? _d : Object)
+], AuthToken.prototype, "updatedAt", void 0);
+exports.AuthToken = AuthToken = __decorate([
+    (0, typeorm_1.Entity)({ name: 'auth_tokens', schema: 'auth' })
+], AuthToken);
+
+
+/***/ }),
+/* 11 */
 /***/ (function(__unused_webpack_module, exports, __webpack_require__) {
 
 
@@ -89,14 +465,14 @@ var __param = (this && this.__param) || function (paramIndex, decorator) {
 var _a, _b, _c, _d, _e;
 Object.defineProperty(exports, "__esModule", ({ value: true }));
 exports.AuthController = void 0;
-const auth_service_1 = __webpack_require__(/*! ../services/auth.service */ "./apps/auth-service/src/services/auth.service.ts");
-const login_dto_1 = __webpack_require__(/*! ../dto/login.dto */ "./apps/auth-service/src/dto/login.dto.ts");
-const change_password_dto_1 = __webpack_require__(/*! ../dto/change-password.dto */ "./apps/auth-service/src/dto/change-password.dto.ts");
-const signup_dto_1 = __webpack_require__(/*! ../dto/signup.dto */ "./apps/auth-service/src/dto/signup.dto.ts");
-const oauth_signup_dto_1 = __webpack_require__(/*! ../dto/oauth-signup.dto */ "./apps/auth-service/src/dto/oauth-signup.dto.ts");
-const common_1 = __webpack_require__(/*! @nestjs/common */ "@nestjs/common");
-const guard_decorator_1 = __webpack_require__(/*! @app/commons/decorators/guard.decorator */ "./libs/commons/src/decorators/guard.decorator.ts");
-const swagger_1 = __webpack_require__(/*! @nestjs/swagger */ "@nestjs/swagger");
+const auth_service_1 = __webpack_require__(12);
+const login_dto_1 = __webpack_require__(15);
+const change_password_dto_1 = __webpack_require__(17);
+const signup_dto_1 = __webpack_require__(19);
+const oauth_signup_dto_1 = __webpack_require__(20);
+const common_1 = __webpack_require__(1);
+const guard_decorator_1 = __webpack_require__(21);
+const swagger_1 = __webpack_require__(18);
 let AuthController = class AuthController {
     authService;
     constructor(authService) {
@@ -311,462 +687,7 @@ exports.AuthController = AuthController = __decorate([
 
 
 /***/ }),
-
-/***/ "./apps/auth-service/src/dto/change-password.dto.ts":
-/*!**********************************************************!*\
-  !*** ./apps/auth-service/src/dto/change-password.dto.ts ***!
-  \**********************************************************/
-/***/ (function(__unused_webpack_module, exports, __webpack_require__) {
-
-
-var __decorate = (this && this.__decorate) || function (decorators, target, key, desc) {
-    var c = arguments.length, r = c < 3 ? target : desc === null ? desc = Object.getOwnPropertyDescriptor(target, key) : desc, d;
-    if (typeof Reflect === "object" && typeof Reflect.decorate === "function") r = Reflect.decorate(decorators, target, key, desc);
-    else for (var i = decorators.length - 1; i >= 0; i--) if (d = decorators[i]) r = (c < 3 ? d(r) : c > 3 ? d(target, key, r) : d(target, key)) || r;
-    return c > 3 && r && Object.defineProperty(target, key, r), r;
-};
-var __metadata = (this && this.__metadata) || function (k, v) {
-    if (typeof Reflect === "object" && typeof Reflect.metadata === "function") return Reflect.metadata(k, v);
-};
-Object.defineProperty(exports, "__esModule", ({ value: true }));
-exports.ChangePasswordDto = exports.MatchPasswordsConstraint = void 0;
-const class_validator_1 = __webpack_require__(/*! class-validator */ "class-validator");
-const swagger_1 = __webpack_require__(/*! @nestjs/swagger */ "@nestjs/swagger");
-let MatchPasswordsConstraint = class MatchPasswordsConstraint {
-    validate(confirmPassword, args) {
-        const object = args.object;
-        return confirmPassword === object.newPassword;
-    }
-    defaultMessage() {
-        return 'New password and confirm password do not match';
-    }
-};
-exports.MatchPasswordsConstraint = MatchPasswordsConstraint;
-exports.MatchPasswordsConstraint = MatchPasswordsConstraint = __decorate([
-    (0, class_validator_1.ValidatorConstraint)({ name: 'MatchPasswords', async: false })
-], MatchPasswordsConstraint);
-class ChangePasswordDto {
-    currentPassword;
-    newPassword;
-    confirmPassword;
-}
-exports.ChangePasswordDto = ChangePasswordDto;
-__decorate([
-    (0, swagger_1.ApiProperty)({
-        description: 'Current password for verification',
-        example: 'CurrentPassword123!',
-        type: String,
-    }),
-    (0, class_validator_1.IsNotEmpty)({ message: 'Current password is required' }),
-    (0, class_validator_1.IsString)(),
-    __metadata("design:type", String)
-], ChangePasswordDto.prototype, "currentPassword", void 0);
-__decorate([
-    (0, swagger_1.ApiProperty)({
-        description: 'New password (minimum 8 characters, must contain uppercase, lowercase, number, and special character)',
-        example: 'NewPassword123!',
-        minLength: 8,
-        type: String,
-    }),
-    (0, class_validator_1.IsNotEmpty)({ message: 'New password is required' }),
-    (0, class_validator_1.IsString)(),
-    (0, class_validator_1.MinLength)(8, { message: 'New password must be at least 8 characters long' }),
-    (0, class_validator_1.Matches)(/^(?=.*[a-z])(?=.*[A-Z])(?=.*\d)(?=.*[@$!%*?&])[A-Za-z\d@$!%*?&]/, { message: 'Password must contain at least one uppercase letter, one lowercase letter, one number, and one special character (@$!%*?&)' }),
-    __metadata("design:type", String)
-], ChangePasswordDto.prototype, "newPassword", void 0);
-__decorate([
-    (0, swagger_1.ApiProperty)({
-        description: 'Confirm new password (must match new password)',
-        example: 'NewPassword123!',
-        type: String,
-    }),
-    (0, class_validator_1.IsNotEmpty)({ message: 'Confirm password is required' }),
-    (0, class_validator_1.IsString)(),
-    (0, class_validator_1.Validate)(MatchPasswordsConstraint),
-    __metadata("design:type", String)
-], ChangePasswordDto.prototype, "confirmPassword", void 0);
-
-
-/***/ }),
-
-/***/ "./apps/auth-service/src/dto/login.dto.ts":
-/*!************************************************!*\
-  !*** ./apps/auth-service/src/dto/login.dto.ts ***!
-  \************************************************/
-/***/ (function(__unused_webpack_module, exports, __webpack_require__) {
-
-
-var __decorate = (this && this.__decorate) || function (decorators, target, key, desc) {
-    var c = arguments.length, r = c < 3 ? target : desc === null ? desc = Object.getOwnPropertyDescriptor(target, key) : desc, d;
-    if (typeof Reflect === "object" && typeof Reflect.decorate === "function") r = Reflect.decorate(decorators, target, key, desc);
-    else for (var i = decorators.length - 1; i >= 0; i--) if (d = decorators[i]) r = (c < 3 ? d(r) : c > 3 ? d(target, key, r) : d(target, key)) || r;
-    return c > 3 && r && Object.defineProperty(target, key, r), r;
-};
-var __metadata = (this && this.__metadata) || function (k, v) {
-    if (typeof Reflect === "object" && typeof Reflect.metadata === "function") return Reflect.metadata(k, v);
-};
-Object.defineProperty(exports, "__esModule", ({ value: true }));
-exports.LoginDto = void 0;
-const class_validator_1 = __webpack_require__(/*! class-validator */ "class-validator");
-class LoginDto {
-    email;
-    password;
-    name;
-}
-exports.LoginDto = LoginDto;
-__decorate([
-    (0, class_validator_1.IsEmail)(),
-    __metadata("design:type", String)
-], LoginDto.prototype, "email", void 0);
-__decorate([
-    (0, class_validator_1.IsNotEmpty)(),
-    __metadata("design:type", String)
-], LoginDto.prototype, "password", void 0);
-__decorate([
-    (0, class_validator_1.IsOptional)(),
-    (0, class_validator_1.IsString)(),
-    __metadata("design:type", String)
-], LoginDto.prototype, "name", void 0);
-
-
-/***/ }),
-
-/***/ "./apps/auth-service/src/dto/oauth-signup.dto.ts":
-/*!*******************************************************!*\
-  !*** ./apps/auth-service/src/dto/oauth-signup.dto.ts ***!
-  \*******************************************************/
-/***/ (function(__unused_webpack_module, exports, __webpack_require__) {
-
-
-var __decorate = (this && this.__decorate) || function (decorators, target, key, desc) {
-    var c = arguments.length, r = c < 3 ? target : desc === null ? desc = Object.getOwnPropertyDescriptor(target, key) : desc, d;
-    if (typeof Reflect === "object" && typeof Reflect.decorate === "function") r = Reflect.decorate(decorators, target, key, desc);
-    else for (var i = decorators.length - 1; i >= 0; i--) if (d = decorators[i]) r = (c < 3 ? d(r) : c > 3 ? d(target, key, r) : d(target, key)) || r;
-    return c > 3 && r && Object.defineProperty(target, key, r), r;
-};
-var __metadata = (this && this.__metadata) || function (k, v) {
-    if (typeof Reflect === "object" && typeof Reflect.metadata === "function") return Reflect.metadata(k, v);
-};
-Object.defineProperty(exports, "__esModule", ({ value: true }));
-exports.OAuthSignupDto = void 0;
-const class_validator_1 = __webpack_require__(/*! class-validator */ "class-validator");
-class OAuthSignupDto {
-    provider;
-    oauthId;
-    email;
-    firstName;
-    middleName;
-    lastName;
-    mobileNumber;
-    userName;
-    profilePicture;
-}
-exports.OAuthSignupDto = OAuthSignupDto;
-__decorate([
-    (0, class_validator_1.IsNotEmpty)(),
-    (0, class_validator_1.IsString)(),
-    __metadata("design:type", String)
-], OAuthSignupDto.prototype, "provider", void 0);
-__decorate([
-    (0, class_validator_1.IsNotEmpty)(),
-    (0, class_validator_1.IsString)(),
-    __metadata("design:type", String)
-], OAuthSignupDto.prototype, "oauthId", void 0);
-__decorate([
-    (0, class_validator_1.IsNotEmpty)(),
-    (0, class_validator_1.IsEmail)(),
-    __metadata("design:type", String)
-], OAuthSignupDto.prototype, "email", void 0);
-__decorate([
-    (0, class_validator_1.IsNotEmpty)(),
-    (0, class_validator_1.IsString)(),
-    __metadata("design:type", String)
-], OAuthSignupDto.prototype, "firstName", void 0);
-__decorate([
-    (0, class_validator_1.IsOptional)(),
-    (0, class_validator_1.IsString)(),
-    __metadata("design:type", String)
-], OAuthSignupDto.prototype, "middleName", void 0);
-__decorate([
-    (0, class_validator_1.IsNotEmpty)(),
-    (0, class_validator_1.IsString)(),
-    __metadata("design:type", String)
-], OAuthSignupDto.prototype, "lastName", void 0);
-__decorate([
-    (0, class_validator_1.IsOptional)(),
-    (0, class_validator_1.IsString)(),
-    __metadata("design:type", String)
-], OAuthSignupDto.prototype, "mobileNumber", void 0);
-__decorate([
-    (0, class_validator_1.IsOptional)(),
-    (0, class_validator_1.IsString)(),
-    __metadata("design:type", String)
-], OAuthSignupDto.prototype, "userName", void 0);
-__decorate([
-    (0, class_validator_1.IsOptional)(),
-    (0, class_validator_1.IsString)(),
-    __metadata("design:type", String)
-], OAuthSignupDto.prototype, "profilePicture", void 0);
-
-
-/***/ }),
-
-/***/ "./apps/auth-service/src/dto/signup.dto.ts":
-/*!*************************************************!*\
-  !*** ./apps/auth-service/src/dto/signup.dto.ts ***!
-  \*************************************************/
-/***/ (function(__unused_webpack_module, exports, __webpack_require__) {
-
-
-var __decorate = (this && this.__decorate) || function (decorators, target, key, desc) {
-    var c = arguments.length, r = c < 3 ? target : desc === null ? desc = Object.getOwnPropertyDescriptor(target, key) : desc, d;
-    if (typeof Reflect === "object" && typeof Reflect.decorate === "function") r = Reflect.decorate(decorators, target, key, desc);
-    else for (var i = decorators.length - 1; i >= 0; i--) if (d = decorators[i]) r = (c < 3 ? d(r) : c > 3 ? d(target, key, r) : d(target, key)) || r;
-    return c > 3 && r && Object.defineProperty(target, key, r), r;
-};
-var __metadata = (this && this.__metadata) || function (k, v) {
-    if (typeof Reflect === "object" && typeof Reflect.metadata === "function") return Reflect.metadata(k, v);
-};
-Object.defineProperty(exports, "__esModule", ({ value: true }));
-exports.SignupDto = void 0;
-const class_validator_1 = __webpack_require__(/*! class-validator */ "class-validator");
-class SignupDto {
-    email;
-    password;
-    firstName;
-    middleName;
-    lastName;
-    mobileNumber;
-    userName;
-}
-exports.SignupDto = SignupDto;
-__decorate([
-    (0, class_validator_1.IsNotEmpty)(),
-    (0, class_validator_1.IsEmail)(),
-    __metadata("design:type", String)
-], SignupDto.prototype, "email", void 0);
-__decorate([
-    (0, class_validator_1.IsNotEmpty)(),
-    (0, class_validator_1.IsString)(),
-    (0, class_validator_1.MinLength)(6),
-    __metadata("design:type", String)
-], SignupDto.prototype, "password", void 0);
-__decorate([
-    (0, class_validator_1.IsNotEmpty)(),
-    (0, class_validator_1.IsString)(),
-    __metadata("design:type", String)
-], SignupDto.prototype, "firstName", void 0);
-__decorate([
-    (0, class_validator_1.IsOptional)(),
-    (0, class_validator_1.IsString)(),
-    __metadata("design:type", String)
-], SignupDto.prototype, "middleName", void 0);
-__decorate([
-    (0, class_validator_1.IsNotEmpty)(),
-    (0, class_validator_1.IsString)(),
-    __metadata("design:type", String)
-], SignupDto.prototype, "lastName", void 0);
-__decorate([
-    (0, class_validator_1.IsNotEmpty)(),
-    (0, class_validator_1.IsString)(),
-    __metadata("design:type", String)
-], SignupDto.prototype, "mobileNumber", void 0);
-__decorate([
-    (0, class_validator_1.IsNotEmpty)(),
-    (0, class_validator_1.IsString)(),
-    __metadata("design:type", String)
-], SignupDto.prototype, "userName", void 0);
-
-
-/***/ }),
-
-/***/ "./apps/auth-service/src/entities/auth.token.ts":
-/*!******************************************************!*\
-  !*** ./apps/auth-service/src/entities/auth.token.ts ***!
-  \******************************************************/
-/***/ (function(__unused_webpack_module, exports, __webpack_require__) {
-
-
-var __decorate = (this && this.__decorate) || function (decorators, target, key, desc) {
-    var c = arguments.length, r = c < 3 ? target : desc === null ? desc = Object.getOwnPropertyDescriptor(target, key) : desc, d;
-    if (typeof Reflect === "object" && typeof Reflect.decorate === "function") r = Reflect.decorate(decorators, target, key, desc);
-    else for (var i = decorators.length - 1; i >= 0; i--) if (d = decorators[i]) r = (c < 3 ? d(r) : c > 3 ? d(target, key, r) : d(target, key)) || r;
-    return c > 3 && r && Object.defineProperty(target, key, r), r;
-};
-var __metadata = (this && this.__metadata) || function (k, v) {
-    if (typeof Reflect === "object" && typeof Reflect.metadata === "function") return Reflect.metadata(k, v);
-};
-var _a, _b, _c, _d;
-Object.defineProperty(exports, "__esModule", ({ value: true }));
-exports.AuthToken = void 0;
-const typeorm_1 = __webpack_require__(/*! typeorm */ "typeorm");
-let AuthToken = class AuthToken {
-    id;
-    userId;
-    token;
-    isActive;
-    isExpired;
-    isRevoked;
-    expiresAt;
-    revokedAt;
-    createdAt;
-    updatedAt;
-};
-exports.AuthToken = AuthToken;
-__decorate([
-    (0, typeorm_1.PrimaryGeneratedColumn)('uuid'),
-    __metadata("design:type", String)
-], AuthToken.prototype, "id", void 0);
-__decorate([
-    (0, typeorm_1.Column)({ name: 'user_id' }),
-    __metadata("design:type", String)
-], AuthToken.prototype, "userId", void 0);
-__decorate([
-    (0, typeorm_1.Column)(),
-    __metadata("design:type", String)
-], AuthToken.prototype, "token", void 0);
-__decorate([
-    (0, typeorm_1.Column)({ name: 'is_active', default: true }),
-    __metadata("design:type", Boolean)
-], AuthToken.prototype, "isActive", void 0);
-__decorate([
-    (0, typeorm_1.Column)({ name: 'is_expired', default: false }),
-    __metadata("design:type", Boolean)
-], AuthToken.prototype, "isExpired", void 0);
-__decorate([
-    (0, typeorm_1.Column)({ name: 'is_revoked', default: false }),
-    __metadata("design:type", Boolean)
-], AuthToken.prototype, "isRevoked", void 0);
-__decorate([
-    (0, typeorm_1.Column)({ name: 'expires_at', type: 'timestamp', nullable: true }),
-    __metadata("design:type", typeof (_a = typeof Date !== "undefined" && Date) === "function" ? _a : Object)
-], AuthToken.prototype, "expiresAt", void 0);
-__decorate([
-    (0, typeorm_1.Column)({ name: 'revoked_at', type: 'timestamp', nullable: true }),
-    __metadata("design:type", typeof (_b = typeof Date !== "undefined" && Date) === "function" ? _b : Object)
-], AuthToken.prototype, "revokedAt", void 0);
-__decorate([
-    (0, typeorm_1.CreateDateColumn)({ name: 'created_at' }),
-    __metadata("design:type", typeof (_c = typeof Date !== "undefined" && Date) === "function" ? _c : Object)
-], AuthToken.prototype, "createdAt", void 0);
-__decorate([
-    (0, typeorm_1.UpdateDateColumn)({ name: 'updated_at' }),
-    __metadata("design:type", typeof (_d = typeof Date !== "undefined" && Date) === "function" ? _d : Object)
-], AuthToken.prototype, "updatedAt", void 0);
-exports.AuthToken = AuthToken = __decorate([
-    (0, typeorm_1.Entity)({ name: 'auth_tokens', schema: 'auth' })
-], AuthToken);
-
-
-/***/ }),
-
-/***/ "./apps/auth-service/src/main.ts":
-/*!***************************************!*\
-  !*** ./apps/auth-service/src/main.ts ***!
-  \***************************************/
-/***/ (function(__unused_webpack_module, exports, __webpack_require__) {
-
-
-var __createBinding = (this && this.__createBinding) || (Object.create ? (function(o, m, k, k2) {
-    if (k2 === undefined) k2 = k;
-    var desc = Object.getOwnPropertyDescriptor(m, k);
-    if (!desc || ("get" in desc ? !m.__esModule : desc.writable || desc.configurable)) {
-      desc = { enumerable: true, get: function() { return m[k]; } };
-    }
-    Object.defineProperty(o, k2, desc);
-}) : (function(o, m, k, k2) {
-    if (k2 === undefined) k2 = k;
-    o[k2] = m[k];
-}));
-var __setModuleDefault = (this && this.__setModuleDefault) || (Object.create ? (function(o, v) {
-    Object.defineProperty(o, "default", { enumerable: true, value: v });
-}) : function(o, v) {
-    o["default"] = v;
-});
-var __importStar = (this && this.__importStar) || (function () {
-    var ownKeys = function(o) {
-        ownKeys = Object.getOwnPropertyNames || function (o) {
-            var ar = [];
-            for (var k in o) if (Object.prototype.hasOwnProperty.call(o, k)) ar[ar.length] = k;
-            return ar;
-        };
-        return ownKeys(o);
-    };
-    return function (mod) {
-        if (mod && mod.__esModule) return mod;
-        var result = {};
-        if (mod != null) for (var k = ownKeys(mod), i = 0; i < k.length; i++) if (k[i] !== "default") __createBinding(result, mod, k[i]);
-        __setModuleDefault(result, mod);
-        return result;
-    };
-})();
-Object.defineProperty(exports, "__esModule", ({ value: true }));
-const common_1 = __webpack_require__(/*! @nestjs/common */ "@nestjs/common");
-const core_1 = __webpack_require__(/*! @nestjs/core */ "@nestjs/core");
-const auth_service_module_1 = __webpack_require__(/*! ./auth-service.module */ "./apps/auth-service/src/auth-service.module.ts");
-const swagger_1 = __webpack_require__(/*! @nestjs/swagger */ "@nestjs/swagger");
-const config_1 = __webpack_require__(/*! @nestjs/config */ "@nestjs/config");
-const bodyParser = __importStar(__webpack_require__(/*! body-parser */ "body-parser"));
-async function bootstrap() {
-    const app = await core_1.NestFactory.create(auth_service_module_1.AuthServiceModule);
-    app.useGlobalPipes(new common_1.ValidationPipe({ whitelist: true }));
-    app.enableCors({
-        origin: '*',
-        methods: 'GET,HEAD,PUT,PATCH,POST,DELETE,OPTIONS',
-        allowedHeaders: 'Content-Type, Authorization, X-Tenant-ID, x-tenant-id',
-        credentials: true,
-    });
-    app.use(bodyParser.json({ limit: '50mb' }));
-    app.use(bodyParser.urlencoded({ limit: '50mb', extended: true }));
-    const configService = app.get(config_1.ConfigService);
-    const port = configService.get('AUTH_SERVICE_PORT') || 8081;
-    const SUPER_ADMIN_TENANT_ID = configService.get('SUPER_ADMIN_TENANT_ID') ||
-        configService.get('superAdminTenantId') ||
-        '9923a60e-1049-412c-a67c-386157b63ed8';
-    const swaggerConfig = new swagger_1.DocumentBuilder()
-        .setTitle('Event Core - Auth Service API')
-        .setDescription(`Handles user login, registration, and authentication. Default Tenant ID: ${SUPER_ADMIN_TENANT_ID}`)
-        .setVersion('1.0')
-        .addBearerAuth()
-        .addServer(`http://localhost:${port}`)
-        .addApiKey({
-        type: 'apiKey',
-        name: 'X-Tenant-ID',
-        in: 'header',
-        description: `Tenant ID for multi-tenancy. If not provided, defaults to Super Admin Tenant ID: ${SUPER_ADMIN_TENANT_ID}`,
-    }, 'X-Tenant-ID')
-        .build();
-    const document = swagger_1.SwaggerModule.createDocument(app, swaggerConfig);
-    swagger_1.SwaggerModule.setup('docs', app, document, {
-        swaggerOptions: {
-            persistAuthorization: true,
-            defaultModelsExpandDepth: -1,
-            requestInterceptor: (req) => {
-                if (!req.headers['x-tenant-id']) {
-                    req.headers['x-tenant-id'] = SUPER_ADMIN_TENANT_ID;
-                }
-                return req;
-            },
-        },
-        customSiteTitle: 'Event Core - Auth Service API',
-    });
-    app.getHttpAdapter().get('/docs-json', (req, res) => {
-        res.json(document);
-    });
-    await app.listen(port);
-    console.log(`🚀 Auth service running on port ${port}`);
-    console.log(`📚 Swagger available at http://localhost:${port}/docs`);
-    console.log(`📄 Swagger JSON available at http://localhost:${port}/docs-json`);
-}
-bootstrap();
-
-
-/***/ }),
-
-/***/ "./apps/auth-service/src/services/auth.service.ts":
-/*!********************************************************!*\
-  !*** ./apps/auth-service/src/services/auth.service.ts ***!
-  \********************************************************/
+/* 12 */
 /***/ (function(__unused_webpack_module, exports, __webpack_require__) {
 
 
@@ -818,13 +739,13 @@ var __param = (this && this.__param) || function (paramIndex, decorator) {
 var _a, _b, _c;
 Object.defineProperty(exports, "__esModule", ({ value: true }));
 exports.AuthService = void 0;
-const common_1 = __webpack_require__(/*! @nestjs/common */ "@nestjs/common");
-const axios_1 = __webpack_require__(/*! @nestjs/axios */ "@nestjs/axios");
-const rxjs_1 = __webpack_require__(/*! rxjs */ "rxjs");
-const jwt_1 = __webpack_require__(/*! @nestjs/jwt */ "@nestjs/jwt");
-const auth_token_1 = __webpack_require__(/*! ../entities/auth.token */ "./apps/auth-service/src/entities/auth.token.ts");
-const config_1 = __webpack_require__(/*! @nestjs/config */ "@nestjs/config");
-const bcrypt = __importStar(__webpack_require__(/*! bcrypt */ "bcrypt"));
+const common_1 = __webpack_require__(1);
+const axios_1 = __webpack_require__(7);
+const rxjs_1 = __webpack_require__(13);
+const jwt_1 = __webpack_require__(6);
+const auth_token_1 = __webpack_require__(10);
+const config_1 = __webpack_require__(4);
+const bcrypt = __importStar(__webpack_require__(14));
 let AuthService = class AuthService {
     tenantConnectionFactory;
     configService;
@@ -1112,205 +1033,340 @@ exports.AuthService = AuthService = __decorate([
 
 
 /***/ }),
+/* 13 */
+/***/ ((module) => {
 
-/***/ "./apps/auth-service/src/tenant/tenant-database.provider.ts":
-/*!******************************************************************!*\
-  !*** ./apps/auth-service/src/tenant/tenant-database.provider.ts ***!
-  \******************************************************************/
-/***/ ((__unused_webpack_module, exports, __webpack_require__) => {
+module.exports = require("rxjs");
+
+/***/ }),
+/* 14 */
+/***/ ((module) => {
+
+module.exports = require("bcrypt");
+
+/***/ }),
+/* 15 */
+/***/ (function(__unused_webpack_module, exports, __webpack_require__) {
 
 
-Object.defineProperty(exports, "__esModule", ({ value: true }));
-exports.createTenantConnection = void 0;
-exports.closeAllConnections = closeAllConnections;
-const typeorm_1 = __webpack_require__(/*! typeorm */ "typeorm");
-const auth_token_1 = __webpack_require__(/*! ../entities/auth.token */ "./apps/auth-service/src/entities/auth.token.ts");
-const tenantConnections = new Map();
-let masterConnection = null;
-const createTenantConnection = (configService) => {
-    return async (tenantId, schema = 'admin') => {
-        const cacheKey = `${tenantId}-${schema}`;
-        if (tenantConnections.has(cacheKey)) {
-            const existing = tenantConnections.get(cacheKey);
-            if (!existing.isInitialized)
-                await existing.initialize();
-            return existing;
-        }
-        const superAdminTenantId = configService.get('SUPER_ADMIN_TENANT_ID') ||
-            configService.get('superAdminTenantId') ||
-            '9923a60e-1049-412c-a67c-386157b63ed8';
-        if (tenantId === superAdminTenantId) {
-            const masterConn = await getMasterConnection(configService);
-            const authSchema = configService.get('DB_SCHEMA_AUTH') || 'auth';
-            const options = {
-                type: 'postgres',
-                host: configService.get('DB_HOST', { infer: true }),
-                port: parseInt(configService.get('DB_PORT', { infer: true })),
-                username: configService.get('DB_USERNAME', { infer: true }),
-                password: configService.get('DB_PASSWORD', { infer: true }),
-                database: configService.get('DB_NAME', { infer: true }),
-                schema: schema === 'auth' ? authSchema : schema,
-                entities: [auth_token_1.AuthToken],
-                synchronize: true,
-            };
-            const dataSource = new typeorm_1.DataSource(options);
-            await dataSource.initialize();
-            if (schema === 'auth' && authSchema && authSchema !== 'public') {
-                await dataSource.query(`CREATE SCHEMA IF NOT EXISTS "${authSchema}"`);
-            }
-            tenantConnections.set(cacheKey, dataSource);
-            return dataSource;
-        }
-        const tenantInfo = await getTenantInfoFromMasterDB(tenantId, configService);
-        if (!tenantInfo) {
-            throw new Error(`Tenant with ID ${tenantId} not found in master database`);
-        }
-        const options = {
-            type: 'postgres',
-            host: configService.get('DB_HOST', { infer: true }),
-            port: parseInt(configService.get('DB_PORT', { infer: true })),
-            username: tenantInfo.db_username,
-            password: tenantInfo.db_password,
-            database: tenantInfo.db_name,
-            schema,
-            entities: [auth_token_1.AuthToken],
-            synchronize: true,
-        };
-        try {
-            const dataSource = new typeorm_1.DataSource(options);
-            await dataSource.initialize();
-            if (schema && schema !== 'public') {
-                await dataSource.query(`CREATE SCHEMA IF NOT EXISTS "${schema}"`);
-            }
-            tenantConnections.set(cacheKey, dataSource);
-            return dataSource;
-        }
-        catch (error) {
-            throw new Error(`Failed to connect to tenant database ${tenantInfo.db_name}: ${error.message}`);
-        }
-    };
+var __decorate = (this && this.__decorate) || function (decorators, target, key, desc) {
+    var c = arguments.length, r = c < 3 ? target : desc === null ? desc = Object.getOwnPropertyDescriptor(target, key) : desc, d;
+    if (typeof Reflect === "object" && typeof Reflect.decorate === "function") r = Reflect.decorate(decorators, target, key, desc);
+    else for (var i = decorators.length - 1; i >= 0; i--) if (d = decorators[i]) r = (c < 3 ? d(r) : c > 3 ? d(target, key, r) : d(target, key)) || r;
+    return c > 3 && r && Object.defineProperty(target, key, r), r;
 };
-exports.createTenantConnection = createTenantConnection;
-async function getMasterConnection(configService) {
-    if (masterConnection && masterConnection.isInitialized)
-        return masterConnection;
-    const options = {
-        type: configService.get('DB_TYPE', { infer: true }),
-        host: configService.get('DB_HOST', { infer: true }),
-        port: parseInt(configService.get('DB_PORT', { infer: true })),
-        username: configService.get('DB_USERNAME', { infer: true }),
-        password: configService.get('DB_PASSWORD', { infer: true }),
-        database: configService.get('DB_NAME', { infer: true }),
-        schema: configService.get('DB_SCHEMA_ADMIN', { infer: true }),
-        entities: [],
-    };
-    masterConnection = new typeorm_1.DataSource(options);
-    await masterConnection.initialize();
-    return masterConnection;
-}
-async function getTenantInfoFromMasterDB(tenantId, configService) {
-    const masterConn = await getMasterConnection(configService);
-    const result = await masterConn.query(`SELECT db_name, db_username, db_password, schemas, status, is_deleted
-                                           FROM admin.tenants
-                                           WHERE id = $1`, [tenantId]);
-    if (result.length === 0)
-        return null;
-    const tenant = result[0];
-    if (tenant.is_deleted === true) {
-        throw new Error(`Tenant has been deleted. Please contact administrator.`);
-    }
-    if (tenant.status !== 'ACTIVE') {
-        throw new Error(`Tenant is suspended (status: ${tenant.status}). Please contact administrator.`);
-    }
-    return {
-        db_name: tenant.db_name,
-        db_username: tenant.db_username,
-        db_password: tenant.db_password,
-        schemas: tenant.schemas,
-        status: tenant.status,
-    };
-}
-async function closeAllConnections() {
-    const logger = console;
-    logger.log('🔄 Closing all tenant database connections...');
-    let closedCount = 0;
-    for (const [key, connection] of tenantConnections.entries()) {
-        try {
-            if (connection && connection.isInitialized) {
-                await connection.destroy();
-                closedCount++;
-                logger.log(`✅ Closed tenant connection: ${key}`);
-            }
-        }
-        catch (error) {
-            logger.error(`❌ Error closing tenant connection ${key}: ${error.message}`);
-        }
-    }
-    tenantConnections.clear();
-    if (masterConnection && masterConnection.isInitialized) {
-        try {
-            await masterConnection.destroy();
-            masterConnection = null;
-            logger.log('✅ Closed master database connection');
-        }
-        catch (error) {
-            logger.error(`❌ Error closing master connection: ${error.message}`);
-        }
-    }
-    logger.log(`✅ Closed ${closedCount} tenant connection(s) and master connection`);
-}
-
-
-/***/ }),
-
-/***/ "./libs/commons/src/config/configuration.ts":
-/*!**************************************************!*\
-  !*** ./libs/commons/src/config/configuration.ts ***!
-  \**************************************************/
-/***/ ((__unused_webpack_module, exports) => {
-
-
+var __metadata = (this && this.__metadata) || function (k, v) {
+    if (typeof Reflect === "object" && typeof Reflect.metadata === "function") return Reflect.metadata(k, v);
+};
 Object.defineProperty(exports, "__esModule", ({ value: true }));
-exports["default"] = () => ({
-    db: {
-        type: process.env.DB_TYPE || 'postgres',
-        host: process.env.DB_HOST || 'localhost',
-        port: parseInt(process.env.DB_PORT ?? '5432', 10),
-        username: process.env.DB_USERNAME || 'postgres',
-        password: process.env.DB_PASSWORD || 'abcd1234',
-        name: process.env.DB_NAME || 'eventra_main',
-    }, jwt: {
-        secret: process.env.JWT_SECRET, expiration: process.env.JWT_EXPIRATION,
-    }, ports: {
-        admin: process.env.ADMIN_PORT, auth: process.env.AUTH_PORT,
-    },
-    superAdminTenantId: process.env.SUPER_ADMIN_TENANT_ID || '9923a60e-1049-412c-a67c-386157b63ed8',
-});
+exports.LoginDto = void 0;
+const class_validator_1 = __webpack_require__(16);
+class LoginDto {
+    email;
+    password;
+    name;
+}
+exports.LoginDto = LoginDto;
+__decorate([
+    (0, class_validator_1.IsEmail)(),
+    __metadata("design:type", String)
+], LoginDto.prototype, "email", void 0);
+__decorate([
+    (0, class_validator_1.IsNotEmpty)(),
+    __metadata("design:type", String)
+], LoginDto.prototype, "password", void 0);
+__decorate([
+    (0, class_validator_1.IsOptional)(),
+    (0, class_validator_1.IsString)(),
+    __metadata("design:type", String)
+], LoginDto.prototype, "name", void 0);
 
 
 /***/ }),
+/* 16 */
+/***/ ((module) => {
 
-/***/ "./libs/commons/src/decorators/guard.decorator.ts":
-/*!********************************************************!*\
-  !*** ./libs/commons/src/decorators/guard.decorator.ts ***!
-  \********************************************************/
+module.exports = require("class-validator");
+
+/***/ }),
+/* 17 */
+/***/ (function(__unused_webpack_module, exports, __webpack_require__) {
+
+
+var __decorate = (this && this.__decorate) || function (decorators, target, key, desc) {
+    var c = arguments.length, r = c < 3 ? target : desc === null ? desc = Object.getOwnPropertyDescriptor(target, key) : desc, d;
+    if (typeof Reflect === "object" && typeof Reflect.decorate === "function") r = Reflect.decorate(decorators, target, key, desc);
+    else for (var i = decorators.length - 1; i >= 0; i--) if (d = decorators[i]) r = (c < 3 ? d(r) : c > 3 ? d(target, key, r) : d(target, key)) || r;
+    return c > 3 && r && Object.defineProperty(target, key, r), r;
+};
+var __metadata = (this && this.__metadata) || function (k, v) {
+    if (typeof Reflect === "object" && typeof Reflect.metadata === "function") return Reflect.metadata(k, v);
+};
+Object.defineProperty(exports, "__esModule", ({ value: true }));
+exports.ChangePasswordDto = exports.MatchPasswordsConstraint = void 0;
+const class_validator_1 = __webpack_require__(16);
+const swagger_1 = __webpack_require__(18);
+let MatchPasswordsConstraint = class MatchPasswordsConstraint {
+    validate(confirmPassword, args) {
+        const object = args.object;
+        return confirmPassword === object.newPassword;
+    }
+    defaultMessage() {
+        return 'New password and confirm password do not match';
+    }
+};
+exports.MatchPasswordsConstraint = MatchPasswordsConstraint;
+exports.MatchPasswordsConstraint = MatchPasswordsConstraint = __decorate([
+    (0, class_validator_1.ValidatorConstraint)({ name: 'MatchPasswords', async: false })
+], MatchPasswordsConstraint);
+class ChangePasswordDto {
+    currentPassword;
+    newPassword;
+    confirmPassword;
+}
+exports.ChangePasswordDto = ChangePasswordDto;
+__decorate([
+    (0, swagger_1.ApiProperty)({
+        description: 'Current password for verification',
+        example: 'CurrentPassword123!',
+        type: String,
+    }),
+    (0, class_validator_1.IsNotEmpty)({ message: 'Current password is required' }),
+    (0, class_validator_1.IsString)(),
+    __metadata("design:type", String)
+], ChangePasswordDto.prototype, "currentPassword", void 0);
+__decorate([
+    (0, swagger_1.ApiProperty)({
+        description: 'New password (minimum 8 characters, must contain uppercase, lowercase, number, and special character)',
+        example: 'NewPassword123!',
+        minLength: 8,
+        type: String,
+    }),
+    (0, class_validator_1.IsNotEmpty)({ message: 'New password is required' }),
+    (0, class_validator_1.IsString)(),
+    (0, class_validator_1.MinLength)(8, { message: 'New password must be at least 8 characters long' }),
+    (0, class_validator_1.Matches)(/^(?=.*[a-z])(?=.*[A-Z])(?=.*\d)(?=.*[@$!%*?&])[A-Za-z\d@$!%*?&]/, { message: 'Password must contain at least one uppercase letter, one lowercase letter, one number, and one special character (@$!%*?&)' }),
+    __metadata("design:type", String)
+], ChangePasswordDto.prototype, "newPassword", void 0);
+__decorate([
+    (0, swagger_1.ApiProperty)({
+        description: 'Confirm new password (must match new password)',
+        example: 'NewPassword123!',
+        type: String,
+    }),
+    (0, class_validator_1.IsNotEmpty)({ message: 'Confirm password is required' }),
+    (0, class_validator_1.IsString)(),
+    (0, class_validator_1.Validate)(MatchPasswordsConstraint),
+    __metadata("design:type", String)
+], ChangePasswordDto.prototype, "confirmPassword", void 0);
+
+
+/***/ }),
+/* 18 */
+/***/ ((module) => {
+
+module.exports = require("@nestjs/swagger");
+
+/***/ }),
+/* 19 */
+/***/ (function(__unused_webpack_module, exports, __webpack_require__) {
+
+
+var __decorate = (this && this.__decorate) || function (decorators, target, key, desc) {
+    var c = arguments.length, r = c < 3 ? target : desc === null ? desc = Object.getOwnPropertyDescriptor(target, key) : desc, d;
+    if (typeof Reflect === "object" && typeof Reflect.decorate === "function") r = Reflect.decorate(decorators, target, key, desc);
+    else for (var i = decorators.length - 1; i >= 0; i--) if (d = decorators[i]) r = (c < 3 ? d(r) : c > 3 ? d(target, key, r) : d(target, key)) || r;
+    return c > 3 && r && Object.defineProperty(target, key, r), r;
+};
+var __metadata = (this && this.__metadata) || function (k, v) {
+    if (typeof Reflect === "object" && typeof Reflect.metadata === "function") return Reflect.metadata(k, v);
+};
+Object.defineProperty(exports, "__esModule", ({ value: true }));
+exports.SignupDto = void 0;
+const class_validator_1 = __webpack_require__(16);
+class SignupDto {
+    email;
+    password;
+    firstName;
+    middleName;
+    lastName;
+    mobileNumber;
+    userName;
+}
+exports.SignupDto = SignupDto;
+__decorate([
+    (0, class_validator_1.IsNotEmpty)(),
+    (0, class_validator_1.IsEmail)(),
+    __metadata("design:type", String)
+], SignupDto.prototype, "email", void 0);
+__decorate([
+    (0, class_validator_1.IsNotEmpty)(),
+    (0, class_validator_1.IsString)(),
+    (0, class_validator_1.MinLength)(6),
+    __metadata("design:type", String)
+], SignupDto.prototype, "password", void 0);
+__decorate([
+    (0, class_validator_1.IsNotEmpty)(),
+    (0, class_validator_1.IsString)(),
+    __metadata("design:type", String)
+], SignupDto.prototype, "firstName", void 0);
+__decorate([
+    (0, class_validator_1.IsOptional)(),
+    (0, class_validator_1.IsString)(),
+    __metadata("design:type", String)
+], SignupDto.prototype, "middleName", void 0);
+__decorate([
+    (0, class_validator_1.IsNotEmpty)(),
+    (0, class_validator_1.IsString)(),
+    __metadata("design:type", String)
+], SignupDto.prototype, "lastName", void 0);
+__decorate([
+    (0, class_validator_1.IsNotEmpty)(),
+    (0, class_validator_1.IsString)(),
+    __metadata("design:type", String)
+], SignupDto.prototype, "mobileNumber", void 0);
+__decorate([
+    (0, class_validator_1.IsNotEmpty)(),
+    (0, class_validator_1.IsString)(),
+    __metadata("design:type", String)
+], SignupDto.prototype, "userName", void 0);
+
+
+/***/ }),
+/* 20 */
+/***/ (function(__unused_webpack_module, exports, __webpack_require__) {
+
+
+var __decorate = (this && this.__decorate) || function (decorators, target, key, desc) {
+    var c = arguments.length, r = c < 3 ? target : desc === null ? desc = Object.getOwnPropertyDescriptor(target, key) : desc, d;
+    if (typeof Reflect === "object" && typeof Reflect.decorate === "function") r = Reflect.decorate(decorators, target, key, desc);
+    else for (var i = decorators.length - 1; i >= 0; i--) if (d = decorators[i]) r = (c < 3 ? d(r) : c > 3 ? d(target, key, r) : d(target, key)) || r;
+    return c > 3 && r && Object.defineProperty(target, key, r), r;
+};
+var __metadata = (this && this.__metadata) || function (k, v) {
+    if (typeof Reflect === "object" && typeof Reflect.metadata === "function") return Reflect.metadata(k, v);
+};
+Object.defineProperty(exports, "__esModule", ({ value: true }));
+exports.OAuthSignupDto = void 0;
+const class_validator_1 = __webpack_require__(16);
+class OAuthSignupDto {
+    provider;
+    oauthId;
+    email;
+    firstName;
+    middleName;
+    lastName;
+    mobileNumber;
+    userName;
+    profilePicture;
+}
+exports.OAuthSignupDto = OAuthSignupDto;
+__decorate([
+    (0, class_validator_1.IsNotEmpty)(),
+    (0, class_validator_1.IsString)(),
+    __metadata("design:type", String)
+], OAuthSignupDto.prototype, "provider", void 0);
+__decorate([
+    (0, class_validator_1.IsNotEmpty)(),
+    (0, class_validator_1.IsString)(),
+    __metadata("design:type", String)
+], OAuthSignupDto.prototype, "oauthId", void 0);
+__decorate([
+    (0, class_validator_1.IsNotEmpty)(),
+    (0, class_validator_1.IsEmail)(),
+    __metadata("design:type", String)
+], OAuthSignupDto.prototype, "email", void 0);
+__decorate([
+    (0, class_validator_1.IsNotEmpty)(),
+    (0, class_validator_1.IsString)(),
+    __metadata("design:type", String)
+], OAuthSignupDto.prototype, "firstName", void 0);
+__decorate([
+    (0, class_validator_1.IsOptional)(),
+    (0, class_validator_1.IsString)(),
+    __metadata("design:type", String)
+], OAuthSignupDto.prototype, "middleName", void 0);
+__decorate([
+    (0, class_validator_1.IsNotEmpty)(),
+    (0, class_validator_1.IsString)(),
+    __metadata("design:type", String)
+], OAuthSignupDto.prototype, "lastName", void 0);
+__decorate([
+    (0, class_validator_1.IsOptional)(),
+    (0, class_validator_1.IsString)(),
+    __metadata("design:type", String)
+], OAuthSignupDto.prototype, "mobileNumber", void 0);
+__decorate([
+    (0, class_validator_1.IsOptional)(),
+    (0, class_validator_1.IsString)(),
+    __metadata("design:type", String)
+], OAuthSignupDto.prototype, "userName", void 0);
+__decorate([
+    (0, class_validator_1.IsOptional)(),
+    (0, class_validator_1.IsString)(),
+    __metadata("design:type", String)
+], OAuthSignupDto.prototype, "profilePicture", void 0);
+
+
+/***/ }),
+/* 21 */
 /***/ ((__unused_webpack_module, exports, __webpack_require__) => {
 
 
 Object.defineProperty(exports, "__esModule", ({ value: true }));
 exports.Public = exports.IS_PUBLIC_KEY = void 0;
-const common_1 = __webpack_require__(/*! @nestjs/common */ "@nestjs/common");
+const common_1 = __webpack_require__(1);
 exports.IS_PUBLIC_KEY = 'isPublic';
 const Public = () => (0, common_1.SetMetadata)(exports.IS_PUBLIC_KEY, true);
 exports.Public = Public;
 
 
 /***/ }),
+/* 22 */
+/***/ (function(__unused_webpack_module, exports, __webpack_require__) {
 
-/***/ "./libs/commons/src/guard/jwt.auth.guard.ts":
-/*!**************************************************!*\
-  !*** ./libs/commons/src/guard/jwt.auth.guard.ts ***!
-  \**************************************************/
+
+var __decorate = (this && this.__decorate) || function (decorators, target, key, desc) {
+    var c = arguments.length, r = c < 3 ? target : desc === null ? desc = Object.getOwnPropertyDescriptor(target, key) : desc, d;
+    if (typeof Reflect === "object" && typeof Reflect.decorate === "function") r = Reflect.decorate(decorators, target, key, desc);
+    else for (var i = decorators.length - 1; i >= 0; i--) if (d = decorators[i]) r = (c < 3 ? d(r) : c > 3 ? d(target, key, r) : d(target, key)) || r;
+    return c > 3 && r && Object.defineProperty(target, key, r), r;
+};
+var __metadata = (this && this.__metadata) || function (k, v) {
+    if (typeof Reflect === "object" && typeof Reflect.metadata === "function") return Reflect.metadata(k, v);
+};
+var _a;
+Object.defineProperty(exports, "__esModule", ({ value: true }));
+exports.TenantMiddleware = void 0;
+const common_1 = __webpack_require__(1);
+const config_1 = __webpack_require__(4);
+let TenantMiddleware = class TenantMiddleware {
+    configService;
+    superAdminTenantId;
+    constructor(configService) {
+        this.configService = configService;
+        this.superAdminTenantId = this.configService.get('SUPER_ADMIN_TENANT_ID') ||
+            this.configService.get('superAdminTenantId') ||
+            '9923a60e-1049-412c-a67c-386157b63ed8';
+    }
+    use(req, res, next) {
+        let tenantId = req.headers['x-tenant-id'];
+        if (!tenantId) {
+            tenantId = this.superAdminTenantId;
+        }
+        req.tenantId = tenantId;
+        next();
+    }
+};
+exports.TenantMiddleware = TenantMiddleware;
+exports.TenantMiddleware = TenantMiddleware = __decorate([
+    (0, common_1.Injectable)(),
+    __metadata("design:paramtypes", [typeof (_a = typeof config_1.ConfigService !== "undefined" && config_1.ConfigService) === "function" ? _a : Object])
+], TenantMiddleware);
+
+
+/***/ }),
+/* 23 */
 /***/ (function(__unused_webpack_module, exports, __webpack_require__) {
 
 
@@ -1329,12 +1385,12 @@ var __param = (this && this.__param) || function (paramIndex, decorator) {
 var _a, _b, _c, _d;
 Object.defineProperty(exports, "__esModule", ({ value: true }));
 exports.JwtAuthGuard = void 0;
-const common_1 = __webpack_require__(/*! @nestjs/common */ "@nestjs/common");
-const core_1 = __webpack_require__(/*! @nestjs/core */ "@nestjs/core");
-const jwt_1 = __webpack_require__(/*! @nestjs/jwt */ "@nestjs/jwt");
-const config_1 = __webpack_require__(/*! @nestjs/config */ "@nestjs/config");
-const guard_decorator_1 = __webpack_require__(/*! @app/commons/decorators/guard.decorator */ "./libs/commons/src/decorators/guard.decorator.ts");
-const typeorm_1 = __webpack_require__(/*! typeorm */ "typeorm");
+const common_1 = __webpack_require__(1);
+const core_1 = __webpack_require__(2);
+const jwt_1 = __webpack_require__(6);
+const config_1 = __webpack_require__(4);
+const guard_decorator_1 = __webpack_require__(21);
+const typeorm_1 = __webpack_require__(9);
 let JwtAuthGuard = class JwtAuthGuard {
     jwtService;
     configService;
@@ -1438,166 +1494,13 @@ exports.JwtAuthGuard = JwtAuthGuard = __decorate([
 
 
 /***/ }),
-
-/***/ "./libs/commons/src/middleware/tenant.middleware.ts":
-/*!**********************************************************!*\
-  !*** ./libs/commons/src/middleware/tenant.middleware.ts ***!
-  \**********************************************************/
-/***/ (function(__unused_webpack_module, exports, __webpack_require__) {
-
-
-var __decorate = (this && this.__decorate) || function (decorators, target, key, desc) {
-    var c = arguments.length, r = c < 3 ? target : desc === null ? desc = Object.getOwnPropertyDescriptor(target, key) : desc, d;
-    if (typeof Reflect === "object" && typeof Reflect.decorate === "function") r = Reflect.decorate(decorators, target, key, desc);
-    else for (var i = decorators.length - 1; i >= 0; i--) if (d = decorators[i]) r = (c < 3 ? d(r) : c > 3 ? d(target, key, r) : d(target, key)) || r;
-    return c > 3 && r && Object.defineProperty(target, key, r), r;
-};
-var __metadata = (this && this.__metadata) || function (k, v) {
-    if (typeof Reflect === "object" && typeof Reflect.metadata === "function") return Reflect.metadata(k, v);
-};
-var _a;
-Object.defineProperty(exports, "__esModule", ({ value: true }));
-exports.TenantMiddleware = void 0;
-const common_1 = __webpack_require__(/*! @nestjs/common */ "@nestjs/common");
-const config_1 = __webpack_require__(/*! @nestjs/config */ "@nestjs/config");
-let TenantMiddleware = class TenantMiddleware {
-    configService;
-    superAdminTenantId;
-    constructor(configService) {
-        this.configService = configService;
-        this.superAdminTenantId = this.configService.get('SUPER_ADMIN_TENANT_ID') ||
-            this.configService.get('superAdminTenantId') ||
-            '9923a60e-1049-412c-a67c-386157b63ed8';
-    }
-    use(req, res, next) {
-        let tenantId = req.headers['x-tenant-id'];
-        if (!tenantId) {
-            tenantId = this.superAdminTenantId;
-        }
-        req.tenantId = tenantId;
-        next();
-    }
-};
-exports.TenantMiddleware = TenantMiddleware;
-exports.TenantMiddleware = TenantMiddleware = __decorate([
-    (0, common_1.Injectable)(),
-    __metadata("design:paramtypes", [typeof (_a = typeof config_1.ConfigService !== "undefined" && config_1.ConfigService) === "function" ? _a : Object])
-], TenantMiddleware);
-
-
-/***/ }),
-
-/***/ "@nestjs/axios":
-/*!********************************!*\
-  !*** external "@nestjs/axios" ***!
-  \********************************/
-/***/ ((module) => {
-
-module.exports = require("@nestjs/axios");
-
-/***/ }),
-
-/***/ "@nestjs/common":
-/*!*********************************!*\
-  !*** external "@nestjs/common" ***!
-  \*********************************/
-/***/ ((module) => {
-
-module.exports = require("@nestjs/common");
-
-/***/ }),
-
-/***/ "@nestjs/config":
-/*!*********************************!*\
-  !*** external "@nestjs/config" ***!
-  \*********************************/
-/***/ ((module) => {
-
-module.exports = require("@nestjs/config");
-
-/***/ }),
-
-/***/ "@nestjs/core":
-/*!*******************************!*\
-  !*** external "@nestjs/core" ***!
-  \*******************************/
-/***/ ((module) => {
-
-module.exports = require("@nestjs/core");
-
-/***/ }),
-
-/***/ "@nestjs/jwt":
-/*!******************************!*\
-  !*** external "@nestjs/jwt" ***!
-  \******************************/
-/***/ ((module) => {
-
-module.exports = require("@nestjs/jwt");
-
-/***/ }),
-
-/***/ "@nestjs/swagger":
-/*!**********************************!*\
-  !*** external "@nestjs/swagger" ***!
-  \**********************************/
-/***/ ((module) => {
-
-module.exports = require("@nestjs/swagger");
-
-/***/ }),
-
-/***/ "bcrypt":
-/*!*************************!*\
-  !*** external "bcrypt" ***!
-  \*************************/
-/***/ ((module) => {
-
-module.exports = require("bcrypt");
-
-/***/ }),
-
-/***/ "body-parser":
-/*!******************************!*\
-  !*** external "body-parser" ***!
-  \******************************/
+/* 24 */
 /***/ ((module) => {
 
 module.exports = require("body-parser");
 
-/***/ }),
-
-/***/ "class-validator":
-/*!**********************************!*\
-  !*** external "class-validator" ***!
-  \**********************************/
-/***/ ((module) => {
-
-module.exports = require("class-validator");
-
-/***/ }),
-
-/***/ "rxjs":
-/*!***********************!*\
-  !*** external "rxjs" ***!
-  \***********************/
-/***/ ((module) => {
-
-module.exports = require("rxjs");
-
-/***/ }),
-
-/***/ "typeorm":
-/*!**************************!*\
-  !*** external "typeorm" ***!
-  \**************************/
-/***/ ((module) => {
-
-module.exports = require("typeorm");
-
 /***/ })
-
-/******/ 	});
+/******/ 	]);
 /************************************************************************/
 /******/ 	// The module cache
 /******/ 	var __webpack_module_cache__ = {};
@@ -1628,7 +1531,7 @@ module.exports = require("typeorm");
 /******/ 	// startup
 /******/ 	// Load entry module and return exports
 /******/ 	// This entry module is referenced by other modules so it can't be inlined
-/******/ 	var __webpack_exports__ = __webpack_require__("./apps/auth-service/src/main.ts");
+/******/ 	var __webpack_exports__ = __webpack_require__(0);
 /******/ 	
 /******/ })()
 ;

@@ -8,8 +8,15 @@ import { APP_GUARD, APP_INTERCEPTOR } from '@nestjs/core';
 import { TransformResponseInterceptor } from './interceptors/transform-response.interceptor';
 import * as bodyParser from 'body-parser';
 
+// Suppress Node.js deprecation warnings
+process.removeAllListeners('warning');
+process.on('warning', () => {}); // Suppress all warnings
+
 async function bootstrap() {
-    const app = await NestFactory.create(AppModule);
+    // Suppress verbose NestJS logging during startup
+    const app = await NestFactory.create(AppModule, {
+        logger: ['error', 'warn'], // Only show errors and warnings
+    });
 
     // Enable global validation for DTOs
     app.useGlobalPipes(new ValidationPipe({

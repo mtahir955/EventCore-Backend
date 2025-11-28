@@ -46,6 +46,7 @@ export class GatewayService {
             // Route user operations to user service
             else if (pathParts[0] === 'users' || pathParts[0] === 'roles' || pathParts[0] === 'permissions') {
                 serviceName = 'users';
+                // For /api/v1/users/... remove /api/v1 prefix, keep /users/... for user-service
                 targetPath = `/${pathParts.join('/')}`;
             }
             else {
@@ -64,11 +65,19 @@ export class GatewayService {
         }
         else if (req.path.startsWith('/auth/')) {
             serviceName = 'auth';
-            targetPath = req.path.replace('/auth', '');
+            // Keep the full path including /auth prefix since auth-service controller uses @Controller('auth')
+            targetPath = req.path;
         }
         else if (req.path.startsWith('/users/')) {
             serviceName = 'users';
-            targetPath = req.path.replace('/users', '');
+            // Handle /users/users/... pattern - remove one /users prefix when forwarding
+            // Frontend calls: /users/users/me/theme → Gateway forwards to: /users/me/theme
+            if (req.path.startsWith('/users/users/')) {
+                targetPath = req.path.replace('/users/users', '/users');
+            } else {
+                // For /users/... (single prefix), keep as is since user-service uses @Controller('users')
+                targetPath = req.path;
+            }
         }
         // Legacy format: /service-name/... (for backward compatibility)
         else {

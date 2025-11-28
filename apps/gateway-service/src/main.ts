@@ -6,8 +6,15 @@ import {ConfigService} from '@nestjs/config';
 import multer from 'multer';
 import {DocumentBuilder, SwaggerModule} from '@nestjs/swagger';
 
+// Suppress Node.js deprecation warnings
+process.removeAllListeners('warning');
+process.on('warning', () => {}); // Suppress all warnings
+
 async function bootstrap() {
-    const app = await NestFactory.create(GatewayServiceModule);
+    // Suppress verbose NestJS logging during startup
+    const app = await NestFactory.create(GatewayServiceModule, {
+        logger: ['error', 'warn'], // Only show errors and warnings
+    });
 
     app.useGlobalPipes(new ValidationPipe({
         whitelist: true, transform: true,
