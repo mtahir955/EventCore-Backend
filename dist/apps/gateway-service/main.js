@@ -282,7 +282,9 @@ let GatewayService = GatewayService_1 = class GatewayService {
             }
             else if (pathParts[0] === 'auth' || pathParts[0] === 'login' || pathParts[0] === 'signup') {
                 serviceName = 'auth';
-                targetPath = `/${pathParts.join('/')}`;
+                targetPath = pathParts[0] === 'auth'
+                    ? `/${pathParts.join('/')}`
+                    : `/auth/${pathParts.join('/')}`;
             }
             else if (pathParts[0] === 'users' || pathParts[0] === 'roles' || pathParts[0] === 'permissions') {
                 serviceName = 'users';
@@ -292,6 +294,14 @@ let GatewayService = GatewayService_1 = class GatewayService {
                 throw new Error(`Unknown API endpoint: ${pathParts[0]}`);
             }
         }
+        else if (req.path.startsWith('/auth/')) {
+            serviceName = 'auth';
+            targetPath = req.path;
+        }
+        else if (req.path.startsWith('/users/')) {
+            serviceName = 'users';
+            targetPath = req.path;
+        }
         else if (req.path.startsWith('/tenants/')) {
             serviceName = 'admin';
             targetPath = req.path;
@@ -299,19 +309,6 @@ let GatewayService = GatewayService_1 = class GatewayService {
         else if (req.path.startsWith('/admin/')) {
             serviceName = 'admin';
             targetPath = req.path.replace('/admin', '');
-        }
-        else if (req.path.startsWith('/auth/')) {
-            serviceName = 'auth';
-            targetPath = req.path;
-        }
-        else if (req.path.startsWith('/users/')) {
-            serviceName = 'users';
-            if (req.path.startsWith('/users/users/')) {
-                targetPath = req.path.replace('/users/users', '/users');
-            }
-            else {
-                targetPath = req.path;
-            }
         }
         else {
             const [_, firstSegment, ...pathParts] = req.path.split('/');

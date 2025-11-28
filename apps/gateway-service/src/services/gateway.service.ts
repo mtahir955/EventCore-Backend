@@ -24,11 +24,14 @@ export class GatewayService {
         }
 
         // Route mapping: Gateway path → Service path
-        // Best practice: Use /api/v1 prefix for versioning
+        // Best Practice: Frontend calls clean URLs, Gateway routes to correct service
+        // Frontend: /auth/login → Gateway forwards to: http://localhost:8081/auth/login
+        // Frontend: /users/me/theme → Gateway forwards to: http://localhost:8083/users/me/theme
+        // Frontend: /tenants → Gateway forwards to: http://localhost:8082/tenants
         let serviceName: string;
         let targetPath: string;
 
-        // Handle /api/v1 prefix (recommended)
+        // Handle /api/v1 prefix (recommended for versioning)
         if (req.path.startsWith('/api/v1/')) {
             const pathWithoutPrefix = req.path.replace('/api/v1', '');
             const pathParts = pathWithoutPrefix.split('/').filter(Boolean);
@@ -41,45 +44,46 @@ export class GatewayService {
             // Route auth operations to auth service
             else if (pathParts[0] === 'auth' || pathParts[0] === 'login' || pathParts[0] === 'signup') {
                 serviceName = 'auth';
-                targetPath = `/${pathParts.join('/')}`;
+                // Reconstruct path with /auth prefix for auth-service controller
+                targetPath = pathParts[0] === 'auth' 
+                    ? `/${pathParts.join('/')}` 
+                    : `/auth/${pathParts.join('/')}`;
             }
             // Route user operations to user service
             else if (pathParts[0] === 'users' || pathParts[0] === 'roles' || pathParts[0] === 'permissions') {
                 serviceName = 'users';
-                // For /api/v1/users/... remove /api/v1 prefix, keep /users/... for user-service
+                // Reconstruct path with /users prefix for user-service controller
                 targetPath = `/${pathParts.join('/')}`;
             }
             else {
                 throw new Error(`Unknown API endpoint: ${pathParts[0]}`);
             }
         }
-        // Handle direct tenant routes: /tenants/... (route to admin service)
+        // Best Practice: Clean URLs - Frontend doesn't need to know about microservices
+        // Route /auth/* to auth-service (controller: @Controller('auth'))
+        else if (req.path.startsWith('/auth/')) {
+            serviceName = 'auth';
+            // Forward as-is: /auth/login → http://localhost:8081/auth/login
+            targetPath = req.path;
+        }
+        // Route /users/* to user-service (controller: @Controller('users'))
+        else if (req.path.startsWith('/users/')) {
+            serviceName = 'users';
+            // Forward as-is: /users/me/theme → http://localhost:8083/users/me/theme
+            targetPath = req.path;
+        }
+        // Route /tenants/* to admin-service (controller: @Controller('tenants'))
         else if (req.path.startsWith('/tenants/')) {
             serviceName = 'admin';
-            targetPath = req.path; // Keep the full path
+            // Forward as-is: /tenants → http://localhost:8082/tenants
+            targetPath = req.path;
         }
-        // Handle service-based routing: /admin/tenants, /auth/login, /users/...
+        // Legacy support: /admin/* routes (for backward compatibility)
         else if (req.path.startsWith('/admin/')) {
             serviceName = 'admin';
             targetPath = req.path.replace('/admin', '');
         }
-        else if (req.path.startsWith('/auth/')) {
-            serviceName = 'auth';
-            // Keep the full path including /auth prefix since auth-service controller uses @Controller('auth')
-            targetPath = req.path;
-        }
-        else if (req.path.startsWith('/users/')) {
-            serviceName = 'users';
-            // Handle /users/users/... pattern - remove one /users prefix when forwarding
-            // Frontend calls: /users/users/me/theme → Gateway forwards to: /users/me/theme
-            if (req.path.startsWith('/users/users/')) {
-                targetPath = req.path.replace('/users/users', '/users');
-            } else {
-                // For /users/... (single prefix), keep as is since user-service uses @Controller('users')
-                targetPath = req.path;
-            }
-        }
-        // Legacy format: /service-name/... (for backward compatibility)
+        // Fallback: Try to infer service from first path segment
         else {
             const [_, firstSegment, ...pathParts] = req.path.split('/');
             serviceName = firstSegment;
