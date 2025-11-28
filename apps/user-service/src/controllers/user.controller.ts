@@ -1,9 +1,10 @@
 import {Body, Controller, Delete, Get, Param, ParseUUIDPipe, Post, Put, Req, BadRequestException} from '@nestjs/common';
-import {ApiTags, ApiOperation, ApiResponse, ApiBearerAuth} from '@nestjs/swagger';
+import {ApiTags, ApiOperation, ApiResponse, ApiBearerAuth, ApiBody} from '@nestjs/swagger';
 import {UserService} from '../services/user.service';
 import {CreateUserDto} from '../dto/create-user.dto';
 import {CreateStaffUserDto} from '../dto/create-staff-user.dto';
 import {UpdateUserDto} from '../dto/update-user.dto';
+import {UpdateThemeDto} from '../dto/update-theme.dto';
 import {Public} from "@app/commons/decorators/guard.decorator";
 import {SignupDto} from '../dto/signup.dto';
 import {OAuthSignupDto} from '../dto/oauth-signup.dto';
@@ -177,5 +178,76 @@ export class UserController {
     async oauthSignup(@Req() req, @Body() oauthDto: OAuthSignupDto) {
         const tenantId = req.tenantId;
         return this.userService.oauthSignup(tenantId, oauthDto);
+    }
+
+    /**
+     * Update current user theme preference
+     * PUT /users/me/theme
+     */
+    @Put('me/theme')
+    @ApiOperation({ 
+        summary: 'Update current user theme preference',
+        description: 'Update the theme preference for the currently authenticated user. Theme can be "light" or "dark".'
+    })
+    @ApiBody({ type: UpdateThemeDto })
+    @ApiResponse({ 
+        status: 200, 
+        description: 'Theme updated successfully',
+        schema: {
+            type: 'object',
+            properties: {
+                id: { type: 'string' },
+                theme: { type: 'string', example: 'light' },
+                message: { type: 'string', example: 'Theme updated successfully' },
+            }
+        }
+    })
+    @ApiResponse({ status: 400, description: 'Bad request - invalid theme value' })
+    @ApiResponse({ status: 401, description: 'Unauthorized' })
+    @ApiResponse({ status: 404, description: 'User not found' })
+    async updateMyTheme(@Req() req, @Body() updateThemeDto: UpdateThemeDto) {
+        const tenantId = req.tenantId;
+        const userId = req.user?.userId || req.user?.sub;
+        
+        if (!userId) {
+            throw new BadRequestException('User not authenticated');
+        }
+
+        return this.userService.updateTheme(tenantId, userId, updateThemeDto);
+    }
+
+    /**
+     * Update user theme preference by user ID (admin only)
+     * PUT /users/:id/theme
+     */
+    @Put(':id/theme')
+    @RequirePermission('MANAGE_USERS')
+    @ApiOperation({ 
+        summary: 'Update user theme preference by ID',
+        description: 'Update the theme preference for a specific user. Requires MANAGE_USERS permission.'
+    })
+    @ApiBody({ type: UpdateThemeDto })
+    @ApiResponse({ 
+        status: 200, 
+        description: 'Theme updated successfully',
+        schema: {
+            type: 'object',
+            properties: {
+                id: { type: 'string' },
+                theme: { type: 'string', example: 'light' },
+                message: { type: 'string', example: 'Theme updated successfully' },
+            }
+        }
+    })
+    @ApiResponse({ status: 400, description: 'Bad request - invalid theme value' })
+    @ApiResponse({ status: 403, description: 'Forbidden - insufficient permissions' })
+    @ApiResponse({ status: 404, description: 'User not found' })
+    async updateUserTheme(
+        @Req() req,
+        @Param('id', new ParseUUIDPipe()) id: string,
+        @Body() updateThemeDto: UpdateThemeDto,
+    ) {
+        const tenantId = req.tenantId;
+        return this.userService.updateTheme(tenantId, id, updateThemeDto);
     }
 }

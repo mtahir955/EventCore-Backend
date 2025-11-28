@@ -143,3 +143,40 @@ async function getTenantInfoFromMasterDB(tenantId: string, configService: Config
         status: tenant.status,
     };
 }
+
+/**
+ * Close all tenant database connections gracefully
+ * This should be called during application shutdown
+ */
+export async function closeAllConnections(): Promise<void> {
+    const logger = console;
+    logger.log('🔄 Closing all tenant database connections...');
+    
+    // Close all tenant connections
+    let closedCount = 0;
+    for (const [key, connection] of tenantConnections.entries()) {
+        try {
+            if (connection && connection.isInitialized) {
+                await connection.destroy();
+                closedCount++;
+                logger.log(`✅ Closed tenant connection: ${key}`);
+            }
+        } catch (error) {
+            logger.error(`❌ Error closing tenant connection ${key}: ${error.message}`);
+        }
+    }
+    tenantConnections.clear();
+    
+    // Close master connection
+    if (masterConnection && masterConnection.isInitialized) {
+        try {
+            await masterConnection.destroy();
+            masterConnection = null;
+            logger.log('✅ Closed master database connection');
+        } catch (error) {
+            logger.error(`❌ Error closing master connection: ${error.message}`);
+        }
+    }
+    
+    logger.log(`✅ Closed ${closedCount} tenant connection(s) and master connection`);
+}

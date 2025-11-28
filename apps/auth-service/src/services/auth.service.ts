@@ -170,6 +170,7 @@ export class AuthService {
                     mobileNumber: safeUser.mobileNumber,
                     isActive: safeUser.isActive,
                     isFirstLogin: safeUser.isFirstLogin || false, // Flag for password change requirement
+                    theme: safeUser.theme || 'light', // User theme preference, default to 'light'
                 },
                 // Roles and permissions (following best practices)
                 roles: userRolesAndPermissions.roles.map((r: any) => ({

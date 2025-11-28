@@ -19,7 +19,7 @@ var __metadata = (this && this.__metadata) || function (k, v) {
     if (typeof Reflect === "object" && typeof Reflect.metadata === "function") return Reflect.metadata(k, v);
 };
 var AppModule_1;
-var _a, _b, _c, _d, _e;
+var _a, _b, _c, _d, _e, _f;
 Object.defineProperty(exports, "__esModule", ({ value: true }));
 exports.AppModule = void 0;
 const common_1 = __webpack_require__(/*! @nestjs/common */ "@nestjs/common");
@@ -31,6 +31,7 @@ const tenant_service_module_1 = __webpack_require__(/*! ./tenant-service.module 
 const rbac_service_1 = __webpack_require__(/*! ./services/rbac.service */ "./apps/admin-service/src/services/rbac.service.ts");
 const super_admin_service_1 = __webpack_require__(/*! ./services/super-admin.service */ "./apps/admin-service/src/services/super-admin.service.ts");
 const tenant_init_service_1 = __webpack_require__(/*! ./services/tenant-init.service */ "./apps/admin-service/src/services/tenant-init.service.ts");
+const tenant_connection_service_1 = __webpack_require__(/*! ./services/tenant-connection.service */ "./apps/admin-service/src/services/tenant-connection.service.ts");
 const jwt_auth_guard_1 = __webpack_require__(/*! @app/commons/guard/jwt.auth.guard */ "./libs/commons/src/guard/jwt.auth.guard.ts");
 const core_1 = __webpack_require__(/*! @nestjs/core */ "@nestjs/core");
 const jwt_1 = __webpack_require__(/*! @nestjs/jwt */ "@nestjs/jwt");
@@ -41,13 +42,15 @@ let AppModule = AppModule_1 = class AppModule {
     rbacService;
     superAdminService;
     tenantInitService;
+    tenantConnectionService;
     logger = new common_1.Logger(AppModule_1.name);
-    constructor(dataSource, configService, rbacService, superAdminService, tenantInitService) {
+    constructor(dataSource, configService, rbacService, superAdminService, tenantInitService, tenantConnectionService) {
         this.dataSource = dataSource;
         this.configService = configService;
         this.rbacService = rbacService;
         this.superAdminService = superAdminService;
         this.tenantInitService = tenantInitService;
+        this.tenantConnectionService = tenantConnectionService;
     }
     async onApplicationBootstrap() {
         try {
@@ -65,6 +68,27 @@ let AppModule = AppModule_1 = class AppModule {
             this.logger.error(`❌ Application bootstrap failed: ${error.message}`, error.stack);
             throw error;
         }
+    }
+    async onApplicationShutdown(signal) {
+        this.logger.log(`🔄 Application shutting down${signal ? ` (signal: ${signal})` : ''}...`);
+        try {
+            if (this.tenantConnectionService) {
+                await this.tenantConnectionService.closeAllConnections();
+            }
+        }
+        catch (error) {
+            this.logger.error(`❌ Error closing tenant connections: ${error.message}`);
+        }
+        try {
+            if (this.dataSource && this.dataSource.isInitialized) {
+                await this.dataSource.destroy();
+                this.logger.log('✅ Main database connection closed');
+            }
+        }
+        catch (error) {
+            this.logger.error(`❌ Error closing main database connection: ${error.message}`);
+        }
+        this.logger.log('✅ Application shutdown completed');
     }
 };
 exports.AppModule = AppModule;
@@ -150,7 +174,7 @@ exports.AppModule = AppModule = AppModule_1 = __decorate([
             },
         ],
     }),
-    __metadata("design:paramtypes", [typeof (_a = typeof typeorm_2.DataSource !== "undefined" && typeorm_2.DataSource) === "function" ? _a : Object, typeof (_b = typeof config_1.ConfigService !== "undefined" && config_1.ConfigService) === "function" ? _b : Object, typeof (_c = typeof rbac_service_1.RbacService !== "undefined" && rbac_service_1.RbacService) === "function" ? _c : Object, typeof (_d = typeof super_admin_service_1.SuperAdminService !== "undefined" && super_admin_service_1.SuperAdminService) === "function" ? _d : Object, typeof (_e = typeof tenant_init_service_1.TenantInitService !== "undefined" && tenant_init_service_1.TenantInitService) === "function" ? _e : Object])
+    __metadata("design:paramtypes", [typeof (_a = typeof typeorm_2.DataSource !== "undefined" && typeorm_2.DataSource) === "function" ? _a : Object, typeof (_b = typeof config_1.ConfigService !== "undefined" && config_1.ConfigService) === "function" ? _b : Object, typeof (_c = typeof rbac_service_1.RbacService !== "undefined" && rbac_service_1.RbacService) === "function" ? _c : Object, typeof (_d = typeof super_admin_service_1.SuperAdminService !== "undefined" && super_admin_service_1.SuperAdminService) === "function" ? _d : Object, typeof (_e = typeof tenant_init_service_1.TenantInitService !== "undefined" && tenant_init_service_1.TenantInitService) === "function" ? _e : Object, typeof (_f = typeof tenant_connection_service_1.TenantConnectionService !== "undefined" && tenant_connection_service_1.TenantConnectionService) === "function" ? _f : Object])
 ], AppModule);
 
 
@@ -403,7 +427,6 @@ class CreateTenantDto {
     dbPassword;
     dbSmtp;
     status;
-    theme;
     contactEmail;
     contactPhone;
     phoneCountryCode;
@@ -507,11 +530,6 @@ __decorate([
     (0, class_validator_1.IsEnum)(['ACTIVE', 'INACTIVE']),
     __metadata("design:type", String)
 ], CreateTenantDto.prototype, "status", void 0);
-__decorate([
-    (0, class_validator_1.IsOptional)(),
-    (0, class_validator_1.IsEnum)(['light', 'dark']),
-    __metadata("design:type", String)
-], CreateTenantDto.prototype, "theme", void 0);
 __decorate([
     (0, class_validator_1.IsOptional)(),
     (0, class_validator_1.IsEmail)(),
@@ -954,7 +972,6 @@ let Tenant = class Tenant {
     faviconOriginalName;
     primaryColor;
     secondaryColor;
-    theme;
     phoneCountryCode;
     nationalIdNumber;
     gender;
@@ -1160,10 +1177,6 @@ __decorate([
     (0, typeorm_1.Column)({ nullable: true, name: 'secondary_color' }),
     __metadata("design:type", String)
 ], Tenant.prototype, "secondaryColor", void 0);
-__decorate([
-    (0, typeorm_1.Column)({ default: 'light', name: 'theme' }),
-    __metadata("design:type", String)
-], Tenant.prototype, "theme", void 0);
 __decorate([
     (0, typeorm_1.Column)({ nullable: true, name: 'phone_country_code' }),
     __metadata("design:type", String)
@@ -1903,9 +1916,37 @@ let RbacService = RbacService_1 = class RbacService {
                 is_first_login     BOOLEAN          DEFAULT true,
                 password_changed_at TIMESTAMP,
                 oauth_provider     VARCHAR(50),
-                oauth_id           VARCHAR(255)
+                oauth_id           VARCHAR(255),
+                theme              VARCHAR(255)     DEFAULT 'light' NOT NULL
             );
         `);
+        try {
+            const themeColumnExists = await this.dataSource.query(`
+                SELECT column_name 
+                FROM information_schema.columns 
+                WHERE table_schema = $1 
+                AND table_name = 'users' 
+                AND column_name = 'theme';
+            `, [schema]);
+            if (themeColumnExists.length === 0) {
+                this.logger.log(`📝 Adding theme column to "${schema}"."users" table...`);
+                await this.dataSource.query(`
+                    ALTER TABLE "${schema}"."users" 
+                    ADD COLUMN "theme" VARCHAR(255) DEFAULT 'light' NOT NULL;
+                `);
+                this.logger.log(`✅ Theme column added successfully`);
+                await this.dataSource.query(`
+                    UPDATE "${schema}"."users" 
+                    SET theme = 'light' 
+                    WHERE theme IS NULL OR theme = '';
+                `);
+            }
+        }
+        catch (error) {
+            if (!error.message.includes('already exists') && !error.message.includes('duplicate')) {
+                this.logger.log(`ℹ️  Theme column check: ${error.message}`);
+            }
+        }
         this.logger.log(`✅ Users table created in schema: ${schema}`);
     }
     async createUserPermissionsTable(schema) {
@@ -2087,8 +2128,8 @@ let SuperAdminService = SuperAdminService_1 = class SuperAdminService {
             const hashedPassword = await bcrypt.hash(superAdminConfig.password, 10);
             const userResult = await this.dataSource.query(`
                 INSERT INTO "${schemaUser}"."users" 
-                (id, first_name, middle_name, last_name, full_name, mobile_number, user_name, email, password, is_active, is_deleted)
-                VALUES (gen_random_uuid(), $1, $2, $3, $4, $5, $6, $7, $8, true, false)
+                (id, first_name, middle_name, last_name, full_name, mobile_number, user_name, email, password, is_active, is_deleted, theme)
+                VALUES (gen_random_uuid(), $1, $2, $3, $4, $5, $6, $7, $8, true, false, 'light')
                 RETURNING id
             `, [
                 superAdminConfig.firstName,
@@ -2234,6 +2275,24 @@ let TenantConnectionService = class TenantConnectionService {
             conn.destroy();
         }
         this.connections.delete(dbName);
+    }
+    async closeAllConnections() {
+        console.log('🔄 Closing all tenant database connections...');
+        let closedCount = 0;
+        for (const [dbName, connection] of this.connections.entries()) {
+            try {
+                if (connection && connection.isInitialized) {
+                    await connection.destroy();
+                    closedCount++;
+                    console.log(`✅ Closed tenant connection: ${dbName}`);
+                }
+            }
+            catch (error) {
+                console.error(`❌ Error closing tenant connection ${dbName}: ${error.message}`);
+            }
+        }
+        this.connections.clear();
+        console.log(`✅ Closed ${closedCount} tenant connection(s)`);
     }
 };
 exports.TenantConnectionService = TenantConnectionService;
@@ -2570,8 +2629,8 @@ let TenantDatabaseInitService = TenantDatabaseInitService_1 = class TenantDataba
         const hashedPassword = await bcrypt.hash(adminUserData.password, 10);
         const userResult = await dataSource.query(`
             INSERT INTO "${schema}"."users" 
-            (id, first_name, middle_name, last_name, full_name, mobile_number, user_name, email, password, is_active, is_deleted, is_first_login)
-            VALUES (gen_random_uuid(), $1, $2, $3, $4, $5, $6, $7, $8, true, false, true)
+            (id, first_name, middle_name, last_name, full_name, mobile_number, user_name, email, password, is_active, is_deleted, is_first_login, theme)
+            VALUES (gen_random_uuid(), $1, $2, $3, $4, $5, $6, $7, $8, true, false, true, 'light')
             RETURNING id
         `, [
             adminUserData.firstName,
@@ -2851,7 +2910,6 @@ let TenantService = TenantService_1 = class TenantService {
                 faviconOriginalName: faviconFileInfo?.originalName,
                 primaryColor: createTenantDto.primaryColor,
                 secondaryColor: createTenantDto.secondaryColor,
-                theme: createTenantDto.theme || 'light',
                 phoneCountryCode: createTenantDto.phoneCountryCode,
                 nationalIdNumber: createTenantDto.nationalIdNumber,
                 gender: createTenantDto.gender,
@@ -3029,7 +3087,6 @@ let TenantService = TenantService_1 = class TenantService {
             currency: tenant.currency,
             dateFormat: tenant.dateFormat,
             timeFormat: tenant.timeFormat,
-            theme: tenant.theme,
             logoUrl: tenant.logoUrl,
             bannerUrl: tenant.bannerUrl,
             primaryColor: tenant.primaryColor,

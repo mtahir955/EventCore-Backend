@@ -32,10 +32,16 @@ const tenant_middleware_1 = __webpack_require__(/*! @app/commons/middleware/tena
 const jwt_auth_guard_1 = __webpack_require__(/*! @app/commons/guard/jwt.auth.guard */ "./libs/commons/src/guard/jwt.auth.guard.ts");
 const core_1 = __webpack_require__(/*! @nestjs/core */ "@nestjs/core");
 let AuthServiceModule = class AuthServiceModule {
+    logger = console;
     configure(consumer) {
         consumer
             .apply(tenant_middleware_1.TenantMiddleware)
             .forRoutes('auth');
+    }
+    async onApplicationShutdown(signal) {
+        this.logger.log(`🔄 Auth Service shutting down${signal ? ` (signal: ${signal})` : ''}...`);
+        await (0, tenant_database_provider_1.closeAllConnections)();
+        this.logger.log('✅ Auth Service shutdown completed');
     }
 };
 exports.AuthServiceModule = AuthServiceModule;
@@ -921,6 +927,7 @@ let AuthService = class AuthService {
                     mobileNumber: safeUser.mobileNumber,
                     isActive: safeUser.isActive,
                     isFirstLogin: safeUser.isFirstLogin || false,
+                    theme: safeUser.theme || 'light',
                 },
                 roles: userRolesAndPermissions.roles.map((r) => ({
                     id: r.id,
@@ -1115,6 +1122,7 @@ exports.AuthService = AuthService = __decorate([
 
 Object.defineProperty(exports, "__esModule", ({ value: true }));
 exports.createTenantConnection = void 0;
+exports.closeAllConnections = closeAllConnections;
 const typeorm_1 = __webpack_require__(/*! typeorm */ "typeorm");
 const auth_token_1 = __webpack_require__(/*! ../entities/auth.token */ "./apps/auth-service/src/entities/auth.token.ts");
 const tenantConnections = new Map();
@@ -1221,6 +1229,35 @@ async function getTenantInfoFromMasterDB(tenantId, configService) {
         schemas: tenant.schemas,
         status: tenant.status,
     };
+}
+async function closeAllConnections() {
+    const logger = console;
+    logger.log('🔄 Closing all tenant database connections...');
+    let closedCount = 0;
+    for (const [key, connection] of tenantConnections.entries()) {
+        try {
+            if (connection && connection.isInitialized) {
+                await connection.destroy();
+                closedCount++;
+                logger.log(`✅ Closed tenant connection: ${key}`);
+            }
+        }
+        catch (error) {
+            logger.error(`❌ Error closing tenant connection ${key}: ${error.message}`);
+        }
+    }
+    tenantConnections.clear();
+    if (masterConnection && masterConnection.isInitialized) {
+        try {
+            await masterConnection.destroy();
+            masterConnection = null;
+            logger.log('✅ Closed master database connection');
+        }
+        catch (error) {
+            logger.error(`❌ Error closing master connection: ${error.message}`);
+        }
+    }
+    logger.log(`✅ Closed ${closedCount} tenant connection(s) and master connection`);
 }
 
 

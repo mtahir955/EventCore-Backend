@@ -119,9 +119,6 @@ export class Tenant {
     @Column({nullable: true, name: 'primary_color'}) primaryColor?: string;
     @Column({nullable: true, name: 'secondary_color'}) secondaryColor?: string;
 
-    // Theme
-    @Column({default: 'light', name: 'theme'}) theme: string; // 'light' or 'dark'
-
     // Contact Details - Additional
     @Column({nullable: true, name: 'phone_country_code'}) phoneCountryCode?: string;
 

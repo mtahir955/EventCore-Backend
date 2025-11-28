@@ -1,4 +1,4 @@
-import {MiddlewareConsumer, Module} from '@nestjs/common';
+import {MiddlewareConsumer, Module, OnApplicationShutdown} from '@nestjs/common';
 import {ConfigModule, ConfigService} from '@nestjs/config';
 import configuration from '@app/commons/config/configuration';
 
@@ -10,7 +10,7 @@ import {UserService} from './services/user.service';
 import {RoleService} from './services/role.service';
 import {PermissionService} from './services/permission.service';
 import {EndpointPermissionService} from './services/endpoint-permission.service';
-import {createTenantConnection} from './tenant/tenant-database.provider';
+import {createTenantConnection, closeAllConnections} from './tenant/tenant-database.provider';
 import {TenantMiddleware} from "@app/commons/middleware/tenant.middleware";
 import {APP_GUARD} from "@nestjs/core";
 import {JwtAuthGuard} from "@app/commons/guard/jwt.auth.guard";
@@ -48,10 +48,18 @@ import {JwtModule} from "@nestjs/jwt";
         },
     ],
 })
-export class UserServiceModule {
+export class UserServiceModule implements OnApplicationShutdown {
+    private readonly logger = console;
+
     configure(consumer: MiddlewareConsumer) {
         consumer
             .apply(TenantMiddleware)
             .forRoutes('users', 'roles', 'permissions', 'endpoint-permissions'); // 👈 applies to all routes
+    }
+
+    async onApplicationShutdown(signal?: string) {
+        this.logger.log(`🔄 User Service shutting down${signal ? ` (signal: ${signal})` : ''}...`);
+        await closeAllConnections();
+        this.logger.log('✅ User Service shutdown completed');
     }
 }

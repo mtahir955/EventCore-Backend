@@ -196,8 +196,6 @@ export class TenantService {
                 faviconOriginalName: faviconFileInfo?.originalName,
                 primaryColor: createTenantDto.primaryColor,
                 secondaryColor: createTenantDto.secondaryColor,
-                // Theme
-                theme: createTenantDto.theme || 'light',
                 // Contact Details - Additional
                 phoneCountryCode: createTenantDto.phoneCountryCode,
                 nationalIdNumber: createTenantDto.nationalIdNumber,
@@ -468,7 +466,6 @@ export class TenantService {
             currency: tenant.currency,
             dateFormat: tenant.dateFormat,
             timeFormat: tenant.timeFormat,
-            theme: tenant.theme,
             
             // Branding
             logoUrl: tenant.logoUrl,

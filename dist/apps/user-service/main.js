@@ -424,7 +424,7 @@ var __metadata = (this && this.__metadata) || function (k, v) {
 var __param = (this && this.__param) || function (paramIndex, decorator) {
     return function (target, key) { decorator(target, key, paramIndex); }
 };
-var _a, _b, _c, _d, _e, _f;
+var _a, _b, _c, _d, _e, _f, _g, _h;
 Object.defineProperty(exports, "__esModule", ({ value: true }));
 exports.UserController = void 0;
 const common_1 = __webpack_require__(/*! @nestjs/common */ "@nestjs/common");
@@ -433,6 +433,7 @@ const user_service_1 = __webpack_require__(/*! ../services/user.service */ "./ap
 const create_user_dto_1 = __webpack_require__(/*! ../dto/create-user.dto */ "./apps/user-service/src/dto/create-user.dto.ts");
 const create_staff_user_dto_1 = __webpack_require__(/*! ../dto/create-staff-user.dto */ "./apps/user-service/src/dto/create-staff-user.dto.ts");
 const update_user_dto_1 = __webpack_require__(/*! ../dto/update-user.dto */ "./apps/user-service/src/dto/update-user.dto.ts");
+const update_theme_dto_1 = __webpack_require__(/*! ../dto/update-theme.dto */ "./apps/user-service/src/dto/update-theme.dto.ts");
 const guard_decorator_1 = __webpack_require__(/*! @app/commons/decorators/guard.decorator */ "./libs/commons/src/decorators/guard.decorator.ts");
 const signup_dto_1 = __webpack_require__(/*! ../dto/signup.dto */ "./apps/user-service/src/dto/signup.dto.ts");
 const oauth_signup_dto_1 = __webpack_require__(/*! ../dto/oauth-signup.dto */ "./apps/user-service/src/dto/oauth-signup.dto.ts");
@@ -499,6 +500,18 @@ let UserController = class UserController {
     async oauthSignup(req, oauthDto) {
         const tenantId = req.tenantId;
         return this.userService.oauthSignup(tenantId, oauthDto);
+    }
+    async updateMyTheme(req, updateThemeDto) {
+        const tenantId = req.tenantId;
+        const userId = req.user?.userId || req.user?.sub;
+        if (!userId) {
+            throw new common_1.BadRequestException('User not authenticated');
+        }
+        return this.userService.updateTheme(tenantId, userId, updateThemeDto);
+    }
+    async updateUserTheme(req, id, updateThemeDto) {
+        const tenantId = req.tenantId;
+        return this.userService.updateTheme(tenantId, id, updateThemeDto);
     }
 };
 exports.UserController = UserController;
@@ -651,6 +664,64 @@ __decorate([
     __metadata("design:paramtypes", [Object, typeof (_f = typeof oauth_signup_dto_1.OAuthSignupDto !== "undefined" && oauth_signup_dto_1.OAuthSignupDto) === "function" ? _f : Object]),
     __metadata("design:returntype", Promise)
 ], UserController.prototype, "oauthSignup", null);
+__decorate([
+    (0, common_1.Put)('me/theme'),
+    (0, swagger_1.ApiOperation)({
+        summary: 'Update current user theme preference',
+        description: 'Update the theme preference for the currently authenticated user. Theme can be "light" or "dark".'
+    }),
+    (0, swagger_1.ApiBody)({ type: update_theme_dto_1.UpdateThemeDto }),
+    (0, swagger_1.ApiResponse)({
+        status: 200,
+        description: 'Theme updated successfully',
+        schema: {
+            type: 'object',
+            properties: {
+                id: { type: 'string' },
+                theme: { type: 'string', example: 'light' },
+                message: { type: 'string', example: 'Theme updated successfully' },
+            }
+        }
+    }),
+    (0, swagger_1.ApiResponse)({ status: 400, description: 'Bad request - invalid theme value' }),
+    (0, swagger_1.ApiResponse)({ status: 401, description: 'Unauthorized' }),
+    (0, swagger_1.ApiResponse)({ status: 404, description: 'User not found' }),
+    __param(0, (0, common_1.Req)()),
+    __param(1, (0, common_1.Body)()),
+    __metadata("design:type", Function),
+    __metadata("design:paramtypes", [Object, typeof (_g = typeof update_theme_dto_1.UpdateThemeDto !== "undefined" && update_theme_dto_1.UpdateThemeDto) === "function" ? _g : Object]),
+    __metadata("design:returntype", Promise)
+], UserController.prototype, "updateMyTheme", null);
+__decorate([
+    (0, common_1.Put)(':id/theme'),
+    (0, permission_decorator_1.RequirePermission)('MANAGE_USERS'),
+    (0, swagger_1.ApiOperation)({
+        summary: 'Update user theme preference by ID',
+        description: 'Update the theme preference for a specific user. Requires MANAGE_USERS permission.'
+    }),
+    (0, swagger_1.ApiBody)({ type: update_theme_dto_1.UpdateThemeDto }),
+    (0, swagger_1.ApiResponse)({
+        status: 200,
+        description: 'Theme updated successfully',
+        schema: {
+            type: 'object',
+            properties: {
+                id: { type: 'string' },
+                theme: { type: 'string', example: 'light' },
+                message: { type: 'string', example: 'Theme updated successfully' },
+            }
+        }
+    }),
+    (0, swagger_1.ApiResponse)({ status: 400, description: 'Bad request - invalid theme value' }),
+    (0, swagger_1.ApiResponse)({ status: 403, description: 'Forbidden - insufficient permissions' }),
+    (0, swagger_1.ApiResponse)({ status: 404, description: 'User not found' }),
+    __param(0, (0, common_1.Req)()),
+    __param(1, (0, common_1.Param)('id', new common_1.ParseUUIDPipe())),
+    __param(2, (0, common_1.Body)()),
+    __metadata("design:type", Function),
+    __metadata("design:paramtypes", [Object, String, typeof (_h = typeof update_theme_dto_1.UpdateThemeDto !== "undefined" && update_theme_dto_1.UpdateThemeDto) === "function" ? _h : Object]),
+    __metadata("design:returntype", Promise)
+], UserController.prototype, "updateUserTheme", null);
 exports.UserController = UserController = __decorate([
     (0, swagger_1.ApiTags)('Users'),
     (0, swagger_1.ApiBearerAuth)(),
@@ -1390,6 +1461,45 @@ __decorate([
 
 /***/ }),
 
+/***/ "./apps/user-service/src/dto/update-theme.dto.ts":
+/*!*******************************************************!*\
+  !*** ./apps/user-service/src/dto/update-theme.dto.ts ***!
+  \*******************************************************/
+/***/ (function(__unused_webpack_module, exports, __webpack_require__) {
+
+
+var __decorate = (this && this.__decorate) || function (decorators, target, key, desc) {
+    var c = arguments.length, r = c < 3 ? target : desc === null ? desc = Object.getOwnPropertyDescriptor(target, key) : desc, d;
+    if (typeof Reflect === "object" && typeof Reflect.decorate === "function") r = Reflect.decorate(decorators, target, key, desc);
+    else for (var i = decorators.length - 1; i >= 0; i--) if (d = decorators[i]) r = (c < 3 ? d(r) : c > 3 ? d(target, key, r) : d(target, key)) || r;
+    return c > 3 && r && Object.defineProperty(target, key, r), r;
+};
+var __metadata = (this && this.__metadata) || function (k, v) {
+    if (typeof Reflect === "object" && typeof Reflect.metadata === "function") return Reflect.metadata(k, v);
+};
+Object.defineProperty(exports, "__esModule", ({ value: true }));
+exports.UpdateThemeDto = void 0;
+const class_validator_1 = __webpack_require__(/*! class-validator */ "class-validator");
+const swagger_1 = __webpack_require__(/*! @nestjs/swagger */ "@nestjs/swagger");
+class UpdateThemeDto {
+    theme;
+}
+exports.UpdateThemeDto = UpdateThemeDto;
+__decorate([
+    (0, swagger_1.ApiProperty)({
+        description: 'Theme preference',
+        example: 'light',
+        enum: ['light', 'dark'],
+    }),
+    (0, class_validator_1.IsNotEmpty)({ message: 'Theme is required' }),
+    (0, class_validator_1.IsString)(),
+    (0, class_validator_1.IsIn)(['light', 'dark'], { message: 'Theme must be either "light" or "dark"' }),
+    __metadata("design:type", String)
+], UpdateThemeDto.prototype, "theme", void 0);
+
+
+/***/ }),
+
 /***/ "./apps/user-service/src/dto/update-user.dto.ts":
 /*!******************************************************!*\
   !*** ./apps/user-service/src/dto/update-user.dto.ts ***!
@@ -1696,6 +1806,7 @@ let User = class User {
     passwordChangedAt;
     oauthProvider;
     oauthId;
+    theme;
     roles;
     permissions;
 };
@@ -1760,6 +1871,10 @@ __decorate([
     (0, typeorm_1.Column)({ name: 'oauth_id', nullable: true }),
     __metadata("design:type", String)
 ], User.prototype, "oauthId", void 0);
+__decorate([
+    (0, typeorm_1.Column)({ name: 'theme', default: 'light' }),
+    __metadata("design:type", String)
+], User.prototype, "theme", void 0);
 __decorate([
     (0, typeorm_1.ManyToMany)(() => role_entity_1.Role, (role) => role.users),
     (0, typeorm_1.JoinTable)({
@@ -2739,7 +2854,11 @@ let UserService = class UserService {
             if (data.password) {
                 data.password = await bcrypt.hash(data.password, 10);
             }
-            const user = userRepo.create(data);
+            const userData = {
+                ...data,
+                theme: data.theme || 'light',
+            };
+            const user = userRepo.create(userData);
             const savedUser = await userRepo.save(user);
             if (assignStaffRole) {
                 const staffRole = await roleRepo.findOne({ where: { name: 'STAFF' } });
@@ -3030,6 +3149,7 @@ let UserService = class UserService {
                 isDeleted: false,
                 isFirstLogin: false,
                 oauthProvider: undefined,
+                theme: 'light',
             });
             const savedUser = await userRepo.save(user);
             const buyerRole = await roleRepo.findOne({ where: { name: 'BUYER' } });
@@ -3086,6 +3206,7 @@ let UserService = class UserService {
                 isFirstLogin: false,
                 oauthProvider: oauthDto.provider,
                 oauthId: oauthDto.oauthId,
+                theme: 'light',
             });
             const savedUser = await userRepo.save(user);
             const buyerRole = await roleRepo.findOne({ where: { name: 'BUYER' } });
@@ -3104,6 +3225,34 @@ let UserService = class UserService {
                 throw new common_1.HttpException('User with this email or username already exists', common_1.HttpStatus.CONFLICT);
             }
             throw new common_1.HttpException(`Failed to signup user via OAuth: ${error.message}`, common_1.HttpStatus.INTERNAL_SERVER_ERROR);
+        }
+    }
+    async updateTheme(tenantId, userId, updateThemeDto) {
+        try {
+            const conn = await this.tenantConnectionFactory(tenantId, 'user');
+            const repo = conn.getRepository(user_entity_1.User);
+            const user = await repo.findOne({
+                where: { id: userId },
+            });
+            if (!user) {
+                throw new common_1.NotFoundException(`User with ID ${userId} not found`);
+            }
+            user.theme = updateThemeDto.theme;
+            const updatedUser = await repo.save(user);
+            updatedUser.password = "****";
+            return {
+                ...updatedUser,
+                message: 'Theme updated successfully',
+            };
+        }
+        catch (error) {
+            if (error instanceof common_1.HttpException || error instanceof common_1.NotFoundException) {
+                throw error;
+            }
+            if (error.message && error.message.includes('suspended')) {
+                throw new common_1.HttpException(error.message, common_1.HttpStatus.FORBIDDEN);
+            }
+            throw new common_1.HttpException(`Failed to update theme: ${error.message}`, common_1.HttpStatus.INTERNAL_SERVER_ERROR);
         }
     }
 };
@@ -3126,6 +3275,7 @@ exports.UserService = UserService = __decorate([
 
 Object.defineProperty(exports, "__esModule", ({ value: true }));
 exports.createTenantConnection = void 0;
+exports.closeAllConnections = closeAllConnections;
 const typeorm_1 = __webpack_require__(/*! typeorm */ "typeorm");
 const user_entity_1 = __webpack_require__(/*! ../entities/user.entity */ "./apps/user-service/src/entities/user.entity.ts");
 const role_entity_1 = __webpack_require__(/*! ../entities/role.entity */ "./apps/user-service/src/entities/role.entity.ts");
@@ -3170,6 +3320,33 @@ const createTenantConnection = (configService) => {
                 await tempConn.destroy();
             }
             await dataSource.initialize();
+            try {
+                const themeColumnExists = await dataSource.query(`
+                SELECT column_name 
+                FROM information_schema.columns 
+                WHERE table_schema = $1 
+                AND table_name = 'users' 
+                AND column_name = 'theme';
+            `, [userSchema]);
+                if (themeColumnExists.length === 0) {
+                    console.log(`📝 Adding theme column to "${userSchema}"."users" table...`);
+                    await dataSource.query(`
+                    ALTER TABLE "${userSchema}"."users" 
+                    ADD COLUMN "theme" VARCHAR(255) DEFAULT 'light' NOT NULL;
+                `);
+                    console.log(`✅ Theme column added successfully`);
+                    await dataSource.query(`
+                    UPDATE "${userSchema}"."users" 
+                    SET theme = 'light' 
+                    WHERE theme IS NULL OR theme = '';
+                `);
+                }
+            }
+            catch (error) {
+                if (!error.message.includes('already exists') && !error.message.includes('duplicate')) {
+                    console.log(`ℹ️  Theme column check: ${error.message}`);
+                }
+            }
             try {
                 const tableExists = await dataSource.query(`
                 SELECT EXISTS (
@@ -3250,6 +3427,34 @@ const createTenantConnection = (configService) => {
             }
             await dataSource.initialize();
             try {
+                const userSchema = configService.get('DB_SCHEMA_USER') || 'user';
+                const themeColumnExists = await dataSource.query(`
+                    SELECT column_name 
+                    FROM information_schema.columns 
+                    WHERE table_schema = $1 
+                    AND table_name = 'users' 
+                    AND column_name = 'theme';
+                `, [userSchema]);
+                if (themeColumnExists.length === 0) {
+                    console.log(`📝 Adding theme column to "${userSchema}"."users" table for tenant ${tenantId}...`);
+                    await dataSource.query(`
+                        ALTER TABLE "${userSchema}"."users" 
+                        ADD COLUMN "theme" VARCHAR(255) DEFAULT 'light' NOT NULL;
+                    `);
+                    console.log(`✅ Theme column added successfully for tenant ${tenantId}`);
+                    await dataSource.query(`
+                        UPDATE "${userSchema}"."users" 
+                        SET theme = 'light' 
+                        WHERE theme IS NULL OR theme = '';
+                    `);
+                }
+            }
+            catch (error) {
+                if (!error.message.includes('already exists') && !error.message.includes('duplicate')) {
+                    console.log(`ℹ️  Theme column check for tenant ${tenantId}: ${error.message}`);
+                }
+            }
+            try {
                 const tableExists = await dataSource.query(`
                     SELECT EXISTS (
                         SELECT FROM information_schema.tables 
@@ -3306,6 +3511,35 @@ const createTenantConnection = (configService) => {
     };
 };
 exports.createTenantConnection = createTenantConnection;
+async function closeAllConnections() {
+    const logger = console;
+    logger.log('🔄 Closing all tenant database connections...');
+    let closedCount = 0;
+    for (const [key, connection] of tenantConnections.entries()) {
+        try {
+            if (connection && connection.isInitialized) {
+                await connection.destroy();
+                closedCount++;
+                logger.log(`✅ Closed tenant connection: ${key}`);
+            }
+        }
+        catch (error) {
+            logger.error(`❌ Error closing tenant connection ${key}: ${error.message}`);
+        }
+    }
+    tenantConnections.clear();
+    if (masterConnection && masterConnection.isInitialized) {
+        try {
+            await masterConnection.destroy();
+            masterConnection = null;
+            logger.log('✅ Closed master database connection');
+        }
+        catch (error) {
+            logger.error(`❌ Error closing master connection: ${error.message}`);
+        }
+    }
+    logger.log(`✅ Closed ${closedCount} tenant connection(s) and master connection`);
+}
 async function getMasterConnection(configService) {
     if (masterConnection && masterConnection.isInitialized)
         return masterConnection;
@@ -3385,10 +3619,16 @@ const jwt_auth_guard_1 = __webpack_require__(/*! @app/commons/guard/jwt.auth.gua
 const permission_guard_1 = __webpack_require__(/*! ./guard/permission.guard */ "./apps/user-service/src/guard/permission.guard.ts");
 const jwt_1 = __webpack_require__(/*! @nestjs/jwt */ "@nestjs/jwt");
 let UserServiceModule = class UserServiceModule {
+    logger = console;
     configure(consumer) {
         consumer
             .apply(tenant_middleware_1.TenantMiddleware)
             .forRoutes('users', 'roles', 'permissions', 'endpoint-permissions');
+    }
+    async onApplicationShutdown(signal) {
+        this.logger.log(`🔄 User Service shutting down${signal ? ` (signal: ${signal})` : ''}...`);
+        await (0, tenant_database_provider_1.closeAllConnections)();
+        this.logger.log('✅ User Service shutdown completed');
     }
 };
 exports.UserServiceModule = UserServiceModule;

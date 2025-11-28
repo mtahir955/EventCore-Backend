@@ -1,10 +1,10 @@
-import {MiddlewareConsumer, Module} from '@nestjs/common';
+import {MiddlewareConsumer, Module, OnApplicationShutdown} from '@nestjs/common';
 import {ConfigModule, ConfigService} from '@nestjs/config';
 import configuration from '@app/commons/config/configuration';
 import {JwtModule} from '@nestjs/jwt';
 import {HttpModule} from '@nestjs/axios';
 
-import {createTenantConnection} from './tenant/tenant-database.provider';
+import {createTenantConnection, closeAllConnections} from './tenant/tenant-database.provider';
 import {AuthController} from './controllers/auth.controller';
 import {AuthService} from './services/auth.service';
 import {TenantMiddleware} from "@app/commons/middleware/tenant.middleware";
@@ -28,10 +28,18 @@ import {APP_GUARD} from "@nestjs/core";
         provide: APP_GUARD, useClass: JwtAuthGuard,
     },],
 })
-export class AuthServiceModule {
+export class AuthServiceModule implements OnApplicationShutdown {
+    private readonly logger = console;
+
     configure(consumer: MiddlewareConsumer) {
         consumer
             .apply(TenantMiddleware)
             .forRoutes('auth'); // 👈 applies to all /auth/* routes
+    }
+
+    async onApplicationShutdown(signal?: string) {
+        this.logger.log(`🔄 Auth Service shutting down${signal ? ` (signal: ${signal})` : ''}...`);
+        await closeAllConnections();
+        this.logger.log('✅ Auth Service shutdown completed');
     }
 }

@@ -5,6 +5,7 @@ import {Role} from '../entities/role.entity';
 import {Permission} from '../entities/permission.entity';
 import {CreateUserDto} from '../dto/create-user.dto';
 import {UpdateUserDto} from '../dto/update-user.dto';
+import {UpdateThemeDto} from '../dto/update-theme.dto';
 import {ConfigService} from "@nestjs/config";
 import * as bcrypt from 'bcrypt';
 
@@ -88,7 +89,13 @@ export class UserService {
                 data.password = await bcrypt.hash(data.password, 10);
             }
 
-            const user = userRepo.create(data);
+            // Ensure theme is set (default to 'light' if not provided)
+            const userData = {
+                ...data,
+                theme: (data as any).theme || 'light', // Default theme for new users
+            };
+
+            const user = userRepo.create(userData);
             const savedUser = await userRepo.save(user);
 
             // If assignStaffRole is true, assign STAFF role
@@ -527,6 +534,7 @@ export class UserService {
                 isDeleted: false,
                 isFirstLogin: false, // BUYER users don't need to change password on first login
                 oauthProvider: undefined,
+                theme: 'light', // Default theme for new users
             }) as User;
 
             const savedUser = await userRepo.save(user) as User;
@@ -604,6 +612,7 @@ export class UserService {
                 isFirstLogin: false, // OAuth users don't need password change
                 oauthProvider: oauthDto.provider,
                 oauthId: oauthDto.oauthId,
+                theme: 'light', // Default theme for new users
             }) as User;
 
             const savedUser = await userRepo.save(user) as User;
@@ -629,6 +638,50 @@ export class UserService {
             }
             throw new HttpException(
                 `Failed to signup user via OAuth: ${error.message}`,
+                HttpStatus.INTERNAL_SERVER_ERROR,
+            );
+        }
+    }
+
+    /**
+     * Update user theme preference
+     */
+    async updateTheme(tenantId: string, userId: string, updateThemeDto: UpdateThemeDto) {
+        try {
+            const conn = await this.tenantConnectionFactory(tenantId, 'user');
+            const repo = conn.getRepository(User);
+
+            const user = await repo.findOne({
+                where: {id: userId},
+            });
+
+            if (!user) {
+                throw new NotFoundException(`User with ID ${userId} not found`);
+            }
+
+            // Update theme
+            user.theme = updateThemeDto.theme;
+            const updatedUser = await repo.save(user);
+
+            // Remove sensitive data
+            updatedUser.password = "****";
+            return {
+                ...updatedUser,
+                message: 'Theme updated successfully',
+            };
+        } catch (error) {
+            if (error instanceof HttpException || error instanceof NotFoundException) {
+                throw error;
+            }
+            // Handle tenant suspension errors
+            if (error.message && error.message.includes('suspended')) {
+                throw new HttpException(
+                    error.message,
+                    HttpStatus.FORBIDDEN,
+                );
+            }
+            throw new HttpException(
+                `Failed to update theme: ${error.message}`,
                 HttpStatus.INTERNAL_SERVER_ERROR,
             );
         }

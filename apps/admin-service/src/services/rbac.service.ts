@@ -187,9 +187,43 @@ export class RbacService {
                 is_first_login     BOOLEAN          DEFAULT true,
                 password_changed_at TIMESTAMP,
                 oauth_provider     VARCHAR(50),
-                oauth_id           VARCHAR(255)
+                oauth_id           VARCHAR(255),
+                theme              VARCHAR(255)     DEFAULT 'light' NOT NULL
             );
         `);
+        
+        // Ensure theme column exists (for existing tables)
+        try {
+            const themeColumnExists = await this.dataSource.query(`
+                SELECT column_name 
+                FROM information_schema.columns 
+                WHERE table_schema = $1 
+                AND table_name = 'users' 
+                AND column_name = 'theme';
+            `, [schema]);
+            
+            if (themeColumnExists.length === 0) {
+                this.logger.log(`📝 Adding theme column to "${schema}"."users" table...`);
+                await this.dataSource.query(`
+                    ALTER TABLE "${schema}"."users" 
+                    ADD COLUMN "theme" VARCHAR(255) DEFAULT 'light' NOT NULL;
+                `);
+                this.logger.log(`✅ Theme column added successfully`);
+                
+                // Update existing users to have 'light' theme
+                await this.dataSource.query(`
+                    UPDATE "${schema}"."users" 
+                    SET theme = 'light' 
+                    WHERE theme IS NULL OR theme = '';
+                `);
+            }
+        } catch (error) {
+            // Log but don't fail - column might already exist or table might not exist yet
+            if (!error.message.includes('already exists') && !error.message.includes('duplicate')) {
+                this.logger.log(`ℹ️  Theme column check: ${error.message}`);
+            }
+        }
+        
         this.logger.log(`✅ Users table created in schema: ${schema}`);
     }
 

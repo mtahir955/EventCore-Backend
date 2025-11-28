@@ -1,4 +1,4 @@
-import {Body, Controller, Delete, Get, Param, Post, Put, Query, UseGuards, UseInterceptors, UploadedFiles} from '@nestjs/common';
+import {Body, Controller, Delete, Get, Param, Post, Put, Query, UseGuards, UseInterceptors, UploadedFiles, Req} from '@nestjs/common';
 import {ApiTags, ApiOperation, ApiResponse, ApiHeader, ApiBearerAuth, ApiQuery, ApiConsumes, ApiBody} from '@nestjs/swagger';
 import {FileFieldsInterceptor} from '@nestjs/platform-express';
 import {TenantService} from '../services/tenant.service';
@@ -120,4 +120,5 @@ export class TenantController {
     activate(@Param('id') id: string) {
         return this.tenantService.activate(id);
     }
+
 }

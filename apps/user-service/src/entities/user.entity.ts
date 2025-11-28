@@ -49,6 +49,9 @@ export class User {
     @Column({ name: 'oauth_id', nullable: true })
     oauthId?: string; // OAuth provider user ID
 
+    @Column({ name: 'theme', default: 'light' })
+    theme: string; // User theme preference: 'light' or 'dark', default is 'light'
+
     // --- Relations ---
     @ManyToMany(() => Role, (role) => role.users)
     @JoinTable({

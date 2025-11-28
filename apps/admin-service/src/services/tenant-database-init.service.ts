@@ -393,8 +393,8 @@ export class TenantDatabaseInitService {
         const userResult = await dataSource.query(
             `
             INSERT INTO "${schema}"."users" 
-            (id, first_name, middle_name, last_name, full_name, mobile_number, user_name, email, password, is_active, is_deleted, is_first_login)
-            VALUES (gen_random_uuid(), $1, $2, $3, $4, $5, $6, $7, $8, true, false, true)
+            (id, first_name, middle_name, last_name, full_name, mobile_number, user_name, email, password, is_active, is_deleted, is_first_login, theme)
+            VALUES (gen_random_uuid(), $1, $2, $3, $4, $5, $6, $7, $8, true, false, true, 'light')
             RETURNING id
         `,
             [

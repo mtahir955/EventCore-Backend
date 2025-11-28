@@ -56,8 +56,6 @@ export class CreateTenantDto {
     // === Account Settings ===
     @IsOptional() @IsEnum(['ACTIVE', 'INACTIVE']) status?: 'ACTIVE' | 'INACTIVE';
 
-    @IsOptional() @IsEnum(['light', 'dark']) theme?: 'light' | 'dark'; // Default: light
-
     // === Contact Information (Optional) ===
     @IsOptional() @IsEmail() contactEmail?: string;
 

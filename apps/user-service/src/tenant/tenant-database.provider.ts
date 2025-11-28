@@ -57,6 +57,38 @@ export const createTenantConnection = (configService: ConfigService) => {
         
         await dataSource.initialize();
 
+        // 🔹 Automatically add theme column to users table if it doesn't exist
+        try {
+            const themeColumnExists = await dataSource.query(`
+                SELECT column_name 
+                FROM information_schema.columns 
+                WHERE table_schema = $1 
+                AND table_name = 'users' 
+                AND column_name = 'theme';
+            `, [userSchema]);
+            
+            if (themeColumnExists.length === 0) {
+                console.log(`📝 Adding theme column to "${userSchema}"."users" table...`);
+                await dataSource.query(`
+                    ALTER TABLE "${userSchema}"."users" 
+                    ADD COLUMN "theme" VARCHAR(255) DEFAULT 'light' NOT NULL;
+                `);
+                console.log(`✅ Theme column added successfully`);
+                
+                // Update existing users to have 'light' theme
+                await dataSource.query(`
+                    UPDATE "${userSchema}"."users" 
+                    SET theme = 'light' 
+                    WHERE theme IS NULL OR theme = '';
+                `);
+            }
+        } catch (error) {
+            // Log but don't fail - column might already exist or table might not exist yet
+            if (!error.message.includes('already exists') && !error.message.includes('duplicate')) {
+                console.log(`ℹ️  Theme column check: ${error.message}`);
+            }
+        }
+
         // Clean up any permissions with null names BEFORE any operations
         // This prevents "column contains null values" error
         try {
@@ -159,6 +191,39 @@ export const createTenantConnection = (configService: ConfigService) => {
             
             await dataSource.initialize();
 
+            // 🔹 Automatically add theme column to users table if it doesn't exist
+            try {
+                const userSchema = configService.get<string>('DB_SCHEMA_USER') || 'user';
+                const themeColumnExists = await dataSource.query(`
+                    SELECT column_name 
+                    FROM information_schema.columns 
+                    WHERE table_schema = $1 
+                    AND table_name = 'users' 
+                    AND column_name = 'theme';
+                `, [userSchema]);
+                
+                if (themeColumnExists.length === 0) {
+                    console.log(`📝 Adding theme column to "${userSchema}"."users" table for tenant ${tenantId}...`);
+                    await dataSource.query(`
+                        ALTER TABLE "${userSchema}"."users" 
+                        ADD COLUMN "theme" VARCHAR(255) DEFAULT 'light' NOT NULL;
+                    `);
+                    console.log(`✅ Theme column added successfully for tenant ${tenantId}`);
+                    
+                    // Update existing users to have 'light' theme
+                    await dataSource.query(`
+                        UPDATE "${userSchema}"."users" 
+                        SET theme = 'light' 
+                        WHERE theme IS NULL OR theme = '';
+                    `);
+                }
+            } catch (error) {
+                // Log but don't fail - column might already exist or table might not exist yet
+                if (!error.message.includes('already exists') && !error.message.includes('duplicate')) {
+                    console.log(`ℹ️  Theme column check for tenant ${tenantId}: ${error.message}`);
+                }
+            }
+
             // Clean up any permissions with null names BEFORE any operations
             try {
                 const tableExists = await dataSource.query(`
@@ -227,6 +292,43 @@ export const createTenantConnection = (configService: ConfigService) => {
         }
     };
 };
+
+/**
+ * Close all tenant database connections gracefully
+ * This should be called during application shutdown
+ */
+export async function closeAllConnections(): Promise<void> {
+    const logger = console;
+    logger.log('🔄 Closing all tenant database connections...');
+    
+    // Close all tenant connections
+    let closedCount = 0;
+    for (const [key, connection] of tenantConnections.entries()) {
+        try {
+            if (connection && connection.isInitialized) {
+                await connection.destroy();
+                closedCount++;
+                logger.log(`✅ Closed tenant connection: ${key}`);
+            }
+        } catch (error) {
+            logger.error(`❌ Error closing tenant connection ${key}: ${error.message}`);
+        }
+    }
+    tenantConnections.clear();
+    
+    // Close master connection
+    if (masterConnection && masterConnection.isInitialized) {
+        try {
+            await masterConnection.destroy();
+            masterConnection = null;
+            logger.log('✅ Closed master database connection');
+        } catch (error) {
+            logger.error(`❌ Error closing master connection: ${error.message}`);
+        }
+    }
+    
+    logger.log(`✅ Closed ${closedCount} tenant connection(s) and master connection`);
+}
 
 
 async function getMasterConnection(configService: ConfigService): Promise<DataSource> {

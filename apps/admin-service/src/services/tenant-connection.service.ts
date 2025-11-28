@@ -47,4 +47,28 @@ export class TenantConnectionService {
         }
         this.connections.delete(dbName);
     }
+
+    /**
+     * Close all tenant connections gracefully
+     * Should be called during application shutdown
+     */
+    async closeAllConnections(): Promise<void> {
+        console.log('🔄 Closing all tenant database connections...');
+        let closedCount = 0;
+        
+        for (const [dbName, connection] of this.connections.entries()) {
+            try {
+                if (connection && connection.isInitialized) {
+                    await connection.destroy();
+                    closedCount++;
+                    console.log(`✅ Closed tenant connection: ${dbName}`);
+                }
+            } catch (error) {
+                console.error(`❌ Error closing tenant connection ${dbName}: ${error.message}`);
+            }
+        }
+        
+        this.connections.clear();
+        console.log(`✅ Closed ${closedCount} tenant connection(s)`);
+    }
 }

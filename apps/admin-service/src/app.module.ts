@@ -1,4 +1,4 @@
-import {Logger, Module, OnApplicationBootstrap} from '@nestjs/common';
+import {Logger, Module, OnApplicationBootstrap, OnApplicationShutdown} from '@nestjs/common';
 import {TypeOrmModule} from '@nestjs/typeorm';
 import {DataSource} from 'typeorm';
 import {ConfigModule, ConfigService} from '@nestjs/config';
@@ -7,6 +7,7 @@ import {TenantServiceModule} from './tenant-service.module';
 import {RbacService} from './services/rbac.service';
 import {SuperAdminService} from './services/super-admin.service';
 import {TenantInitService} from './services/tenant-init.service';
+import {TenantConnectionService} from './services/tenant-connection.service';
 import {JwtAuthGuard} from '@app/commons/guard/jwt.auth.guard';
 import {APP_GUARD, APP_INTERCEPTOR} from '@nestjs/core';
 import {JwtModule} from '@nestjs/jwt';
@@ -97,7 +98,7 @@ import {TransformResponseInterceptor} from './interceptors/transform-response.in
         },
     ],
 })
-export class AppModule implements OnApplicationBootstrap {
+export class AppModule implements OnApplicationBootstrap, OnApplicationShutdown {
     private readonly logger = new Logger(AppModule.name);
 
     constructor(
@@ -106,6 +107,7 @@ export class AppModule implements OnApplicationBootstrap {
         private readonly rbacService: RbacService,
         private readonly superAdminService: SuperAdminService,
         private readonly tenantInitService: TenantInitService,
+        private readonly tenantConnectionService: TenantConnectionService,
     ) {
     }
 
@@ -128,5 +130,30 @@ export class AppModule implements OnApplicationBootstrap {
             this.logger.error(`❌ Application bootstrap failed: ${error.message}`, error.stack);
             throw error;
         }
+    }
+
+    async onApplicationShutdown(signal?: string) {
+        this.logger.log(`🔄 Application shutting down${signal ? ` (signal: ${signal})` : ''}...`);
+        
+        try {
+            // Close all tenant connections
+            if (this.tenantConnectionService) {
+                await this.tenantConnectionService.closeAllConnections();
+            }
+        } catch (error) {
+            this.logger.error(`❌ Error closing tenant connections: ${error.message}`);
+        }
+        
+        try {
+            // Close main DataSource connection
+            if (this.dataSource && this.dataSource.isInitialized) {
+                await this.dataSource.destroy();
+                this.logger.log('✅ Main database connection closed');
+            }
+        } catch (error) {
+            this.logger.error(`❌ Error closing main database connection: ${error.message}`);
+        }
+        
+        this.logger.log('✅ Application shutdown completed');
     }
 }
