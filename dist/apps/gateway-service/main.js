@@ -45,16 +45,30 @@ Object.defineProperty(exports, "__esModule", ({ value: true }));
 const core_1 = __webpack_require__(1);
 const gateway_service_module_1 = __webpack_require__(2);
 const common_1 = __webpack_require__(3);
-const bodyParser = __importStar(__webpack_require__(22));
+const http_exception_filter_1 = __webpack_require__(18);
+const bodyParser = __importStar(__webpack_require__(23));
 const config_1 = __webpack_require__(5);
-const multer_1 = __importDefault(__webpack_require__(23));
-const swagger_1 = __webpack_require__(24);
+const multer_1 = __importDefault(__webpack_require__(24));
+const swagger_1 = __webpack_require__(25);
+const bootstrapLogger = new common_1.Logger('Bootstrap');
+process.on('unhandledRejection', (reason, promise) => {
+    bootstrapLogger.error('Unhandled Rejection at:', promise, 'reason:', reason);
+    if (reason instanceof Error) {
+        bootstrapLogger.error('Stack trace:', reason.stack);
+    }
+});
+process.on('uncaughtException', (error) => {
+    bootstrapLogger.error('Uncaught Exception:', error.message);
+    bootstrapLogger.error('Stack trace:', error.stack);
+    process.exit(1);
+});
 process.removeAllListeners('warning');
 process.on('warning', () => { });
 async function bootstrap() {
     const app = await core_1.NestFactory.create(gateway_service_module_1.GatewayServiceModule, {
         logger: ['error', 'warn'],
     });
+    app.useGlobalFilters(new http_exception_filter_1.HttpExceptionFilter());
     app.useGlobalPipes(new common_1.ValidationPipe({
         whitelist: true, transform: true,
     }));
@@ -97,14 +111,23 @@ async function bootstrap() {
         },
         customSiteTitle: 'Event Core - Gateway API',
     });
-    await app.listen(port);
-    logger.log(`🚀 Gateway Service running on port ${port}`);
-    logger.log(`📚 Documentation Index: http://localhost:${port}/docs`);
-    logger.log(`📚 Unified Docs (All Services): http://localhost:${port}/docs/all`);
-    logger.log(`📚 Admin Service Docs: http://localhost:${port}/docs/admin`);
-    logger.log(`📚 Auth Service Docs: http://localhost:${port}/docs/auth`);
-    logger.log(`📚 User Service Docs: http://localhost:${port}/docs/users`);
-    logger.log(`📚 Gateway API Docs: http://localhost:${port}/api`);
+    await app.listen(port, '0.0.0.0');
+    const server = app.getHttpServer();
+    const address = server.address();
+    const host = typeof address === 'string' ? address : address?.address || '0.0.0.0';
+    const actualPort = typeof address === 'string' ? port : address?.port || port;
+    console.log('═══════════════════════════════════════════════════════');
+    console.log(`🚀 Gateway Service is running`);
+    console.log(`   📍 IP Address: ${host}`);
+    console.log(`   🔌 Port: ${actualPort}`);
+    console.log(`   🌐 URL: http://${host === '0.0.0.0' ? 'localhost' : host}:${actualPort}`);
+    console.log(`   📚 Documentation Index: http://localhost:${actualPort}/docs`);
+    console.log(`   📚 Unified Docs (All Services): http://localhost:${actualPort}/docs/all`);
+    console.log(`   📚 Admin Service Docs: http://localhost:${actualPort}/docs/admin`);
+    console.log(`   📚 Auth Service Docs: http://localhost:${actualPort}/docs/auth`);
+    console.log(`   📚 User Service Docs: http://localhost:${actualPort}/docs/users`);
+    console.log(`   📚 Gateway API Docs: http://localhost:${actualPort}/api`);
+    console.log('═══════════════════════════════════════════════════════');
 }
 bootstrap();
 
@@ -618,8 +641,7 @@ let DocsController = class DocsController {
                     const response = await (0, rxjs_1.firstValueFrom)(this.httpService.get(`${serviceInfo.url}/docs-json`));
                     if (response.data && response.data.paths) {
                         Object.keys(response.data.paths).forEach(path => {
-                            const prefixedPath = `/${service}${path}`;
-                            docs.paths[prefixedPath] = response.data.paths[path];
+                            docs.paths[path] = response.data.paths[path];
                         });
                         if (response.data.components?.schemas) {
                             Object.assign(docs.components.schemas, response.data.components.schemas);
@@ -627,7 +649,6 @@ let DocsController = class DocsController {
                     }
                 }
                 catch (error) {
-                    console.error(`Failed to fetch docs from ${service}:`, error.message);
                 }
             }
             res.json(docs);
@@ -872,7 +893,8 @@ __exportStar(__webpack_require__(11), exports);
 __exportStar(__webpack_require__(16), exports);
 __exportStar(__webpack_require__(17), exports);
 __exportStar(__webpack_require__(18), exports);
-__exportStar(__webpack_require__(21), exports);
+__exportStar(__webpack_require__(19), exports);
+__exportStar(__webpack_require__(22), exports);
 __exportStar(__webpack_require__(15), exports);
 
 
@@ -1137,6 +1159,77 @@ var __decorate = (this && this.__decorate) || function (decorators, target, key,
     else for (var i = decorators.length - 1; i >= 0; i--) if (d = decorators[i]) r = (c < 3 ? d(r) : c > 3 ? d(target, key, r) : d(target, key)) || r;
     return c > 3 && r && Object.defineProperty(target, key, r), r;
 };
+Object.defineProperty(exports, "__esModule", ({ value: true }));
+exports.HttpExceptionFilter = void 0;
+const common_1 = __webpack_require__(3);
+let HttpExceptionFilter = class HttpExceptionFilter {
+    logger = new common_1.Logger('ExceptionFilter');
+    catch(exception, host) {
+        const ctx = host.switchToHttp();
+        const response = ctx.getResponse();
+        const request = ctx.getRequest();
+        let status;
+        let message;
+        let details;
+        if (exception instanceof common_1.HttpException) {
+            status = exception.getStatus();
+            const exceptionResponse = exception.getResponse();
+            if (typeof exceptionResponse === 'string') {
+                message = exceptionResponse;
+            }
+            else if (typeof exceptionResponse === 'object' && exceptionResponse !== null) {
+                const responseObj = exceptionResponse;
+                message = responseObj.message || exception.message || 'An error occurred';
+                details = responseObj.error || responseObj.details;
+            }
+            else {
+                message = exception.message || 'An error occurred';
+            }
+        }
+        else if (exception instanceof Error) {
+            status = common_1.HttpStatus.INTERNAL_SERVER_ERROR;
+            message = 'Internal server error';
+            details = process.env.NODE_ENV === 'development' ? exception.message : undefined;
+            this.logger.error(`Unhandled exception: ${exception.message}`, exception.stack, `${request.method} ${request.url}`);
+        }
+        else {
+            status = common_1.HttpStatus.INTERNAL_SERVER_ERROR;
+            message = 'Internal server error';
+        }
+        const errorResponse = {
+            success: false,
+            message,
+            ...(details && { details }),
+            statusCode: status,
+            timestamp: new Date().toISOString(),
+            path: request.url,
+        };
+        if (status >= 500) {
+            this.logger.error(`HTTP ${status} Error: ${message}`, exception instanceof Error ? exception.stack : undefined, `${request.method} ${request.url}`);
+        }
+        else {
+            this.logger.warn(`HTTP ${status} Error: ${message}`, `${request.method} ${request.url}`);
+        }
+        response.status(status).json(errorResponse);
+    }
+};
+exports.HttpExceptionFilter = HttpExceptionFilter;
+exports.HttpExceptionFilter = HttpExceptionFilter = __decorate([
+    (0, common_1.Catch)()
+], HttpExceptionFilter);
+
+
+/***/ }),
+/* 19 */
+/***/ (function(__unused_webpack_module, exports, __webpack_require__) {
+
+
+var __decorate = (this && this.__decorate) || function (decorators, target, key, desc) {
+    var c = arguments.length, r = c < 3 ? target : desc === null ? desc = Object.getOwnPropertyDescriptor(target, key) : desc, d;
+    if (typeof Reflect === "object" && typeof Reflect.decorate === "function") r = Reflect.decorate(decorators, target, key, desc);
+    else for (var i = decorators.length - 1; i >= 0; i--) if (d = decorators[i]) r = (c < 3 ? d(r) : c > 3 ? d(target, key, r) : d(target, key)) || r;
+    return c > 3 && r && Object.defineProperty(target, key, r), r;
+};
 var __metadata = (this && this.__metadata) || function (k, v) {
     if (typeof Reflect === "object" && typeof Reflect.metadata === "function") return Reflect.metadata(k, v);
 };
@@ -1148,10 +1241,10 @@ Object.defineProperty(exports, "__esModule", ({ value: true }));
 exports.JwtAuthGuard = void 0;
 const common_1 = __webpack_require__(3);
 const core_1 = __webpack_require__(1);
-const jwt_1 = __webpack_require__(19);
+const jwt_1 = __webpack_require__(20);
 const config_1 = __webpack_require__(5);
 const guard_decorator_1 = __webpack_require__(11);
-const typeorm_1 = __webpack_require__(20);
+const typeorm_1 = __webpack_require__(21);
 let JwtAuthGuard = class JwtAuthGuard {
     jwtService;
     configService;
@@ -1255,19 +1348,19 @@ exports.JwtAuthGuard = JwtAuthGuard = __decorate([
 
 
 /***/ }),
-/* 19 */
+/* 20 */
 /***/ ((module) => {
 
 module.exports = require("@nestjs/jwt");
 
 /***/ }),
-/* 20 */
+/* 21 */
 /***/ ((module) => {
 
 module.exports = require("typeorm");
 
 /***/ }),
-/* 21 */
+/* 22 */
 /***/ (function(__unused_webpack_module, exports, __webpack_require__) {
 
 
@@ -1311,19 +1404,19 @@ exports.TenantMiddleware = TenantMiddleware = __decorate([
 
 
 /***/ }),
-/* 22 */
+/* 23 */
 /***/ ((module) => {
 
 module.exports = require("body-parser");
 
 /***/ }),
-/* 23 */
+/* 24 */
 /***/ ((module) => {
 
 module.exports = require("multer");
 
 /***/ }),
-/* 24 */
+/* 25 */
 /***/ ((module) => {
 
 module.exports = require("@nestjs/swagger");

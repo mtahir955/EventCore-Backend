@@ -44,13 +44,27 @@ const core_1 = __webpack_require__(2);
 const auth_service_module_1 = __webpack_require__(3);
 const swagger_1 = __webpack_require__(18);
 const config_1 = __webpack_require__(4);
-const bodyParser = __importStar(__webpack_require__(24));
+const http_exception_filter_1 = __webpack_require__(24);
+const bodyParser = __importStar(__webpack_require__(25));
+const logger = new common_1.Logger('Bootstrap');
+process.on('unhandledRejection', (reason, promise) => {
+    logger.error('Unhandled Rejection at:', promise, 'reason:', reason);
+    if (reason instanceof Error) {
+        logger.error('Stack trace:', reason.stack);
+    }
+});
+process.on('uncaughtException', (error) => {
+    logger.error('Uncaught Exception:', error.message);
+    logger.error('Stack trace:', error.stack);
+    process.exit(1);
+});
 process.removeAllListeners('warning');
 process.on('warning', () => { });
 async function bootstrap() {
     const app = await core_1.NestFactory.create(auth_service_module_1.AuthServiceModule, {
         logger: ['error', 'warn'],
     });
+    app.useGlobalFilters(new http_exception_filter_1.HttpExceptionFilter());
     app.useGlobalPipes(new common_1.ValidationPipe({ whitelist: true }));
     app.enableCors({
         origin: '*',
@@ -70,7 +84,8 @@ async function bootstrap() {
         .setDescription(`Handles user login, registration, and authentication. Default Tenant ID: ${SUPER_ADMIN_TENANT_ID}`)
         .setVersion('1.0')
         .addBearerAuth()
-        .addServer(`http://localhost:${port}`)
+        .addServer('http://localhost:8080', 'Gateway Server')
+        .addServer(`http://localhost:${port}`, 'Direct Service')
         .addApiKey({
         type: 'apiKey',
         name: 'X-Tenant-ID',
@@ -95,10 +110,20 @@ async function bootstrap() {
     app.getHttpAdapter().get('/docs-json', (req, res) => {
         res.json(document);
     });
-    await app.listen(port);
-    console.log(`🚀 Auth service running on port ${port}`);
-    console.log(`📚 Swagger available at http://localhost:${port}/docs`);
-    console.log(`📄 Swagger JSON available at http://localhost:${port}/docs-json`);
+    const bootstrapLogger = new common_1.Logger('Bootstrap');
+    await app.listen(port, '0.0.0.0');
+    const server = app.getHttpServer();
+    const address = server.address();
+    const host = typeof address === 'string' ? address : address?.address || '0.0.0.0';
+    const actualPort = typeof address === 'string' ? port : address?.port || port;
+    console.log('═══════════════════════════════════════════════════════');
+    console.log(`🚀 Auth Service is running`);
+    console.log(`   📍 IP Address: ${host}`);
+    console.log(`   🔌 Port: ${actualPort}`);
+    console.log(`   🌐 URL: http://${host === '0.0.0.0' ? 'localhost' : host}:${actualPort}`);
+    console.log(`   📚 Swagger UI: http://localhost:${actualPort}/docs`);
+    console.log(`   📄 Swagger JSON: http://localhost:${actualPort}/docs-json`);
+    console.log('═══════════════════════════════════════════════════════');
 }
 bootstrap();
 
@@ -1495,6 +1520,77 @@ exports.JwtAuthGuard = JwtAuthGuard = __decorate([
 
 /***/ }),
 /* 24 */
+/***/ (function(__unused_webpack_module, exports, __webpack_require__) {
+
+
+var __decorate = (this && this.__decorate) || function (decorators, target, key, desc) {
+    var c = arguments.length, r = c < 3 ? target : desc === null ? desc = Object.getOwnPropertyDescriptor(target, key) : desc, d;
+    if (typeof Reflect === "object" && typeof Reflect.decorate === "function") r = Reflect.decorate(decorators, target, key, desc);
+    else for (var i = decorators.length - 1; i >= 0; i--) if (d = decorators[i]) r = (c < 3 ? d(r) : c > 3 ? d(target, key, r) : d(target, key)) || r;
+    return c > 3 && r && Object.defineProperty(target, key, r), r;
+};
+Object.defineProperty(exports, "__esModule", ({ value: true }));
+exports.HttpExceptionFilter = void 0;
+const common_1 = __webpack_require__(1);
+let HttpExceptionFilter = class HttpExceptionFilter {
+    logger = new common_1.Logger('ExceptionFilter');
+    catch(exception, host) {
+        const ctx = host.switchToHttp();
+        const response = ctx.getResponse();
+        const request = ctx.getRequest();
+        let status;
+        let message;
+        let details;
+        if (exception instanceof common_1.HttpException) {
+            status = exception.getStatus();
+            const exceptionResponse = exception.getResponse();
+            if (typeof exceptionResponse === 'string') {
+                message = exceptionResponse;
+            }
+            else if (typeof exceptionResponse === 'object' && exceptionResponse !== null) {
+                const responseObj = exceptionResponse;
+                message = responseObj.message || exception.message || 'An error occurred';
+                details = responseObj.error || responseObj.details;
+            }
+            else {
+                message = exception.message || 'An error occurred';
+            }
+        }
+        else if (exception instanceof Error) {
+            status = common_1.HttpStatus.INTERNAL_SERVER_ERROR;
+            message = 'Internal server error';
+            details = process.env.NODE_ENV === 'development' ? exception.message : undefined;
+            this.logger.error(`Unhandled exception: ${exception.message}`, exception.stack, `${request.method} ${request.url}`);
+        }
+        else {
+            status = common_1.HttpStatus.INTERNAL_SERVER_ERROR;
+            message = 'Internal server error';
+        }
+        const errorResponse = {
+            success: false,
+            message,
+            ...(details && { details }),
+            statusCode: status,
+            timestamp: new Date().toISOString(),
+            path: request.url,
+        };
+        if (status >= 500) {
+            this.logger.error(`HTTP ${status} Error: ${message}`, exception instanceof Error ? exception.stack : undefined, `${request.method} ${request.url}`);
+        }
+        else {
+            this.logger.warn(`HTTP ${status} Error: ${message}`, `${request.method} ${request.url}`);
+        }
+        response.status(status).json(errorResponse);
+    }
+};
+exports.HttpExceptionFilter = HttpExceptionFilter;
+exports.HttpExceptionFilter = HttpExceptionFilter = __decorate([
+    (0, common_1.Catch)()
+], HttpExceptionFilter);
+
+
+/***/ }),
+/* 25 */
 /***/ ((module) => {
 
 module.exports = require("body-parser");

@@ -44,13 +44,27 @@ const core_1 = __webpack_require__(2);
 const app_module_1 = __webpack_require__(3);
 const config_1 = __webpack_require__(6);
 const swagger_1 = __webpack_require__(11);
-const bodyParser = __importStar(__webpack_require__(44));
+const http_exception_filter_1 = __webpack_require__(41);
+const bodyParser = __importStar(__webpack_require__(45));
+const bootstrapLogger = new common_1.Logger('Bootstrap');
+process.on('unhandledRejection', (reason, promise) => {
+    bootstrapLogger.error('Unhandled Rejection at:', promise, 'reason:', reason);
+    if (reason instanceof Error) {
+        bootstrapLogger.error('Stack trace:', reason.stack);
+    }
+});
+process.on('uncaughtException', (error) => {
+    bootstrapLogger.error('Uncaught Exception:', error.message);
+    bootstrapLogger.error('Stack trace:', error.stack);
+    process.exit(1);
+});
 process.removeAllListeners('warning');
 process.on('warning', () => { });
 async function bootstrap() {
     const app = await core_1.NestFactory.create(app_module_1.AppModule, {
         logger: ['error', 'warn'],
     });
+    app.useGlobalFilters(new http_exception_filter_1.HttpExceptionFilter());
     app.useGlobalPipes(new common_1.ValidationPipe({
         whitelist: true,
         forbidNonWhitelisted: true,
@@ -72,7 +86,8 @@ async function bootstrap() {
         .setDescription('Handles tenant management and admin operations. Default Tenant ID: ' + SUPER_ADMIN_TENANT_ID)
         .setVersion('1.0')
         .addBearerAuth()
-        .addServer(`http://localhost:${port}`)
+        .addServer('http://localhost:8080', 'Gateway Server')
+        .addServer(`http://localhost:${port}`, 'Direct Service')
         .addApiKey({
         type: 'apiKey',
         name: 'X-Tenant-ID',
@@ -101,11 +116,20 @@ async function bootstrap() {
     app.getHttpAdapter().get('/docs-json', (req, res) => {
         res.json(document);
     });
-    await app.listen(port);
-    console.log(`✅ Admin service running on http://localhost:${port}`);
-    console.log(`📚 Swagger UI available at http://localhost:${port}/docs`);
-    console.log(`📄 Swagger JSON available at http://localhost:${port}/docs-json`);
-    console.log(`🔑 Default Tenant ID: ${SUPER_ADMIN_TENANT_ID} (used when X-Tenant-ID header is not provided)`);
+    await app.listen(port, '0.0.0.0');
+    const server = app.getHttpServer();
+    const address = server.address();
+    const host = typeof address === 'string' ? address : address?.address || '0.0.0.0';
+    const actualPort = typeof address === 'string' ? port : address?.port || port;
+    console.log('═══════════════════════════════════════════════════════');
+    console.log(`✅ Admin Service is running`);
+    console.log(`   📍 IP Address: ${host}`);
+    console.log(`   🔌 Port: ${actualPort}`);
+    console.log(`   🌐 URL: http://${host === '0.0.0.0' ? 'localhost' : host}:${actualPort}`);
+    console.log(`   📚 Swagger UI: http://localhost:${actualPort}/docs`);
+    console.log(`   📄 Swagger JSON: http://localhost:${actualPort}/docs-json`);
+    console.log(`   🔑 Default Tenant ID: ${SUPER_ADMIN_TENANT_ID}`);
+    console.log('═══════════════════════════════════════════════════════');
 }
 bootstrap();
 
@@ -153,7 +177,7 @@ const tenant_connection_service_1 = __webpack_require__(32);
 const jwt_auth_guard_1 = __webpack_require__(29);
 const core_1 = __webpack_require__(2);
 const jwt_1 = __webpack_require__(9);
-const transform_response_interceptor_1 = __webpack_require__(42);
+const transform_response_interceptor_1 = __webpack_require__(43);
 let AppModule = AppModule_1 = class AppModule {
     dataSource;
     configService;
@@ -246,13 +270,14 @@ exports.AppModule = AppModule = AppModule_1 = __decorate([
                     FROM pg_database
                     WHERE datname = $1;
                 `, [dbName]);
+                        const logger = new common_1.Logger('DatabaseInit');
                         if (result.length === 0) {
-                            console.log(`📌 Database "${dbName}" does not exist. Creating...`);
+                            logger.log(`📌 Database "${dbName}" does not exist. Creating...`);
                             await rootConnection.query(`CREATE DATABASE "${dbName}";`);
-                            console.log(`✅ Database "${dbName}" created successfully.`);
+                            logger.log(`✅ Database "${dbName}" created successfully.`);
                         }
                         else {
-                            console.log(`✔ Database "${dbName}" already exists.`);
+                            logger.log(`✔ Database "${dbName}" already exists.`);
                         }
                         await rootConnection.destroy();
                         const tempDataSource = new typeorm_2.DataSource({
@@ -3052,11 +3077,13 @@ var __decorate = (this && this.__decorate) || function (decorators, target, key,
     else for (var i = decorators.length - 1; i >= 0; i--) if (d = decorators[i]) r = (c < 3 ? d(r) : c > 3 ? d(target, key, r) : d(target, key)) || r;
     return c > 3 && r && Object.defineProperty(target, key, r), r;
 };
+var TenantConnectionService_1;
 Object.defineProperty(exports, "__esModule", ({ value: true }));
 exports.TenantConnectionService = void 0;
 const common_1 = __webpack_require__(1);
 const typeorm_1 = __webpack_require__(5);
-let TenantConnectionService = class TenantConnectionService {
+let TenantConnectionService = TenantConnectionService_1 = class TenantConnectionService {
+    logger = new common_1.Logger(TenantConnectionService_1.name);
     connections = new Map();
     async getTenantConnection(tenant) {
         if (this.connections.has(tenant.dbName)) {
@@ -3089,26 +3116,26 @@ let TenantConnectionService = class TenantConnectionService {
         this.connections.delete(dbName);
     }
     async closeAllConnections() {
-        console.log('🔄 Closing all tenant database connections...');
+        this.logger.log('🔄 Closing all tenant database connections...');
         let closedCount = 0;
         for (const [dbName, connection] of this.connections.entries()) {
             try {
                 if (connection && connection.isInitialized) {
                     await connection.destroy();
                     closedCount++;
-                    console.log(`✅ Closed tenant connection: ${dbName}`);
+                    this.logger.log(`✅ Closed tenant connection: ${dbName}`);
                 }
             }
             catch (error) {
-                console.error(`❌ Error closing tenant connection ${dbName}: ${error.message}`);
+                this.logger.error(`❌ Error closing tenant connection ${dbName}: ${error.message}`, error.stack);
             }
         }
         this.connections.clear();
-        console.log(`✅ Closed ${closedCount} tenant connection(s)`);
+        this.logger.log(`✅ Closed ${closedCount} tenant connection(s)`);
     }
 };
 exports.TenantConnectionService = TenantConnectionService;
-exports.TenantConnectionService = TenantConnectionService = __decorate([
+exports.TenantConnectionService = TenantConnectionService = TenantConnectionService_1 = __decorate([
     (0, common_1.Injectable)()
 ], TenantConnectionService);
 
@@ -3671,8 +3698,9 @@ __exportStar(__webpack_require__(38), exports);
 __exportStar(__webpack_require__(30), exports);
 __exportStar(__webpack_require__(39), exports);
 __exportStar(__webpack_require__(40), exports);
-__exportStar(__webpack_require__(29), exports);
 __exportStar(__webpack_require__(41), exports);
+__exportStar(__webpack_require__(29), exports);
+__exportStar(__webpack_require__(42), exports);
 __exportStar(__webpack_require__(17), exports);
 
 
@@ -3769,6 +3797,77 @@ var __decorate = (this && this.__decorate) || function (decorators, target, key,
     else for (var i = decorators.length - 1; i >= 0; i--) if (d = decorators[i]) r = (c < 3 ? d(r) : c > 3 ? d(target, key, r) : d(target, key)) || r;
     return c > 3 && r && Object.defineProperty(target, key, r), r;
 };
+Object.defineProperty(exports, "__esModule", ({ value: true }));
+exports.HttpExceptionFilter = void 0;
+const common_1 = __webpack_require__(1);
+let HttpExceptionFilter = class HttpExceptionFilter {
+    logger = new common_1.Logger('ExceptionFilter');
+    catch(exception, host) {
+        const ctx = host.switchToHttp();
+        const response = ctx.getResponse();
+        const request = ctx.getRequest();
+        let status;
+        let message;
+        let details;
+        if (exception instanceof common_1.HttpException) {
+            status = exception.getStatus();
+            const exceptionResponse = exception.getResponse();
+            if (typeof exceptionResponse === 'string') {
+                message = exceptionResponse;
+            }
+            else if (typeof exceptionResponse === 'object' && exceptionResponse !== null) {
+                const responseObj = exceptionResponse;
+                message = responseObj.message || exception.message || 'An error occurred';
+                details = responseObj.error || responseObj.details;
+            }
+            else {
+                message = exception.message || 'An error occurred';
+            }
+        }
+        else if (exception instanceof Error) {
+            status = common_1.HttpStatus.INTERNAL_SERVER_ERROR;
+            message = 'Internal server error';
+            details = process.env.NODE_ENV === 'development' ? exception.message : undefined;
+            this.logger.error(`Unhandled exception: ${exception.message}`, exception.stack, `${request.method} ${request.url}`);
+        }
+        else {
+            status = common_1.HttpStatus.INTERNAL_SERVER_ERROR;
+            message = 'Internal server error';
+        }
+        const errorResponse = {
+            success: false,
+            message,
+            ...(details && { details }),
+            statusCode: status,
+            timestamp: new Date().toISOString(),
+            path: request.url,
+        };
+        if (status >= 500) {
+            this.logger.error(`HTTP ${status} Error: ${message}`, exception instanceof Error ? exception.stack : undefined, `${request.method} ${request.url}`);
+        }
+        else {
+            this.logger.warn(`HTTP ${status} Error: ${message}`, `${request.method} ${request.url}`);
+        }
+        response.status(status).json(errorResponse);
+    }
+};
+exports.HttpExceptionFilter = HttpExceptionFilter;
+exports.HttpExceptionFilter = HttpExceptionFilter = __decorate([
+    (0, common_1.Catch)()
+], HttpExceptionFilter);
+
+
+/***/ }),
+/* 42 */
+/***/ (function(__unused_webpack_module, exports, __webpack_require__) {
+
+
+var __decorate = (this && this.__decorate) || function (decorators, target, key, desc) {
+    var c = arguments.length, r = c < 3 ? target : desc === null ? desc = Object.getOwnPropertyDescriptor(target, key) : desc, d;
+    if (typeof Reflect === "object" && typeof Reflect.decorate === "function") r = Reflect.decorate(decorators, target, key, desc);
+    else for (var i = decorators.length - 1; i >= 0; i--) if (d = decorators[i]) r = (c < 3 ? d(r) : c > 3 ? d(target, key, r) : d(target, key)) || r;
+    return c > 3 && r && Object.defineProperty(target, key, r), r;
+};
 var __metadata = (this && this.__metadata) || function (k, v) {
     if (typeof Reflect === "object" && typeof Reflect.metadata === "function") return Reflect.metadata(k, v);
 };
@@ -3803,7 +3902,7 @@ exports.TenantMiddleware = TenantMiddleware = __decorate([
 
 
 /***/ }),
-/* 42 */
+/* 43 */
 /***/ (function(__unused_webpack_module, exports, __webpack_require__) {
 
 
@@ -3816,7 +3915,7 @@ var __decorate = (this && this.__decorate) || function (decorators, target, key,
 Object.defineProperty(exports, "__esModule", ({ value: true }));
 exports.TransformResponseInterceptor = void 0;
 const common_1 = __webpack_require__(1);
-const operators_1 = __webpack_require__(43);
+const operators_1 = __webpack_require__(44);
 let TransformResponseInterceptor = class TransformResponseInterceptor {
     intercept(context, next) {
         const request = context.switchToHttp().getRequest();
@@ -3871,13 +3970,13 @@ exports.TransformResponseInterceptor = TransformResponseInterceptor = __decorate
 
 
 /***/ }),
-/* 43 */
+/* 44 */
 /***/ ((module) => {
 
 module.exports = require("rxjs/operators");
 
 /***/ }),
-/* 44 */
+/* 45 */
 /***/ ((module) => {
 
 module.exports = require("body-parser");

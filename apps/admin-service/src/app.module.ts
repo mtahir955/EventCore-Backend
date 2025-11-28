@@ -52,12 +52,13 @@ import {TransformResponseInterceptor} from './interceptors/transform-response.in
                     WHERE datname = $1;
                 `, [dbName]);
                 
+                const logger = new Logger('DatabaseInit');
                 if (result.length === 0) {
-                    console.log(`📌 Database "${dbName}" does not exist. Creating...`);
+                    logger.log(`📌 Database "${dbName}" does not exist. Creating...`);
                     await rootConnection.query(`CREATE DATABASE "${dbName}";`);
-                    console.log(`✅ Database "${dbName}" created successfully.`);
+                    logger.log(`✅ Database "${dbName}" created successfully.`);
                 } else {
-                    console.log(`✔ Database "${dbName}" already exists.`);
+                    logger.log(`✔ Database "${dbName}" already exists.`);
                 }
                 await rootConnection.destroy();
 

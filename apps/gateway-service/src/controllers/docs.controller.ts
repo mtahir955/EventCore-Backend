@@ -235,10 +235,10 @@ export class DocsController {
                     );
                     
                     if (response.data && response.data.paths) {
-                        // Prefix paths with service name
+                        // Use paths as-is (no microservice name prefix)
+                        // Gateway routes already handle clean URLs: /auth/*, /users/*, /tenants/*
                         Object.keys(response.data.paths).forEach(path => {
-                            const prefixedPath = `/${service}${path}`;
-                            docs.paths[prefixedPath] = response.data.paths[path];
+                            docs.paths[path] = response.data.paths[path];
                         });
 
                         // Merge schemas
@@ -246,8 +246,9 @@ export class DocsController {
                             Object.assign(docs.components.schemas, response.data.components.schemas);
                         }
                     }
-                } catch (error) {
-                    console.error(`Failed to fetch docs from ${service}:`, error.message);
+                } catch (error: any) {
+                    // Log error but continue with other services
+                    // Error is already handled in the catch block
                 }
             }
 

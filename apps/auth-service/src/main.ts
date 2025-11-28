@@ -1,9 +1,28 @@
-import { ValidationPipe } from '@nestjs/common';
+import { ValidationPipe, Logger } from '@nestjs/common';
 import { NestFactory } from '@nestjs/core';
 import { AuthServiceModule } from './auth-service.module';
 import { DocumentBuilder, SwaggerModule } from '@nestjs/swagger';
 import { ConfigService } from '@nestjs/config';
+import { APP_FILTER } from '@nestjs/core';
+import { HttpExceptionFilter } from '@app/commons/filters/http-exception.filter';
 import * as bodyParser from 'body-parser';
+
+const logger = new Logger('Bootstrap');
+
+// Handle unhandled promise rejections
+process.on('unhandledRejection', (reason: any, promise: Promise<any>) => {
+    logger.error('Unhandled Rejection at:', promise, 'reason:', reason);
+    if (reason instanceof Error) {
+        logger.error('Stack trace:', reason.stack);
+    }
+});
+
+// Handle uncaught exceptions
+process.on('uncaughtException', (error: Error) => {
+    logger.error('Uncaught Exception:', error.message);
+    logger.error('Stack trace:', error.stack);
+    process.exit(1);
+});
 
 // Suppress Node.js deprecation warnings
 process.removeAllListeners('warning');
@@ -14,6 +33,9 @@ async function bootstrap() {
     const app = await NestFactory.create(AuthServiceModule, {
         logger: ['error', 'warn'], // Only show errors and warnings
     });
+
+    // Global exception filter for consistent error responses
+    app.useGlobalFilters(new HttpExceptionFilter());
 
     // Global validation
     app.useGlobalPipes(new ValidationPipe({ whitelist: true }));
@@ -42,7 +64,8 @@ async function bootstrap() {
         .setDescription(`Handles user login, registration, and authentication. Default Tenant ID: ${SUPER_ADMIN_TENANT_ID}`)
         .setVersion('1.0')
         .addBearerAuth()
-        .addServer(`http://localhost:${port}`)
+        .addServer('http://localhost:8080', 'Gateway Server')
+        .addServer(`http://localhost:${port}`, 'Direct Service')
         .addApiKey(
             {
                 type: 'apiKey',
@@ -76,10 +99,21 @@ async function bootstrap() {
         res.json(document);
     });
 
-    await app.listen(port);
-    console.log(`🚀 Auth service running on port ${port}`);
-    console.log(`📚 Swagger available at http://localhost:${port}/docs`);
-    console.log(`📄 Swagger JSON available at http://localhost:${port}/docs-json`);
+    const bootstrapLogger = new Logger('Bootstrap');
+    await app.listen(port, '0.0.0.0');
+    const server = app.getHttpServer();
+    const address = server.address();
+    const host = typeof address === 'string' ? address : address?.address || '0.0.0.0';
+    const actualPort = typeof address === 'string' ? port : address?.port || port;
+    
+    console.log('═══════════════════════════════════════════════════════');
+    console.log(`🚀 Auth Service is running`);
+    console.log(`   📍 IP Address: ${host}`);
+    console.log(`   🔌 Port: ${actualPort}`);
+    console.log(`   🌐 URL: http://${host === '0.0.0.0' ? 'localhost' : host}:${actualPort}`);
+    console.log(`   📚 Swagger UI: http://localhost:${actualPort}/docs`);
+    console.log(`   📄 Swagger JSON: http://localhost:${actualPort}/docs-json`);
+    console.log('═══════════════════════════════════════════════════════');
 }
 
 bootstrap();

@@ -1,10 +1,29 @@
 import {NestFactory} from '@nestjs/core';
 import {GatewayServiceModule} from './gateway-service.module';
 import {Logger, ValidationPipe} from '@nestjs/common';
+import {APP_FILTER} from '@nestjs/core';
+import {HttpExceptionFilter} from '@app/commons/filters/http-exception.filter';
 import * as bodyParser from 'body-parser';
 import {ConfigService} from '@nestjs/config';
 import multer from 'multer';
 import {DocumentBuilder, SwaggerModule} from '@nestjs/swagger';
+
+const bootstrapLogger = new Logger('Bootstrap');
+
+// Handle unhandled promise rejections
+process.on('unhandledRejection', (reason: any, promise: Promise<any>) => {
+    bootstrapLogger.error('Unhandled Rejection at:', promise, 'reason:', reason);
+    if (reason instanceof Error) {
+        bootstrapLogger.error('Stack trace:', reason.stack);
+    }
+});
+
+// Handle uncaught exceptions
+process.on('uncaughtException', (error: Error) => {
+    bootstrapLogger.error('Uncaught Exception:', error.message);
+    bootstrapLogger.error('Stack trace:', error.stack);
+    process.exit(1);
+});
 
 // Suppress Node.js deprecation warnings
 process.removeAllListeners('warning');
@@ -15,6 +34,9 @@ async function bootstrap() {
     const app = await NestFactory.create(GatewayServiceModule, {
         logger: ['error', 'warn'], // Only show errors and warnings
     });
+
+    // Global exception filter for consistent error responses
+    app.useGlobalFilters(new HttpExceptionFilter());
 
     app.useGlobalPipes(new ValidationPipe({
         whitelist: true, transform: true,
@@ -77,14 +99,24 @@ async function bootstrap() {
         customSiteTitle: 'Event Core - Gateway API',
     });
 
-    await app.listen(port);
-    logger.log(`🚀 Gateway Service running on port ${port}`);
-    logger.log(`📚 Documentation Index: http://localhost:${port}/docs`);
-    logger.log(`📚 Unified Docs (All Services): http://localhost:${port}/docs/all`);
-    logger.log(`📚 Admin Service Docs: http://localhost:${port}/docs/admin`);
-    logger.log(`📚 Auth Service Docs: http://localhost:${port}/docs/auth`);
-    logger.log(`📚 User Service Docs: http://localhost:${port}/docs/users`);
-    logger.log(`📚 Gateway API Docs: http://localhost:${port}/api`);
+    await app.listen(port, '0.0.0.0');
+    const server = app.getHttpServer();
+    const address = server.address();
+    const host = typeof address === 'string' ? address : address?.address || '0.0.0.0';
+    const actualPort = typeof address === 'string' ? port : address?.port || port;
+    
+    console.log('═══════════════════════════════════════════════════════');
+    console.log(`🚀 Gateway Service is running`);
+    console.log(`   📍 IP Address: ${host}`);
+    console.log(`   🔌 Port: ${actualPort}`);
+    console.log(`   🌐 URL: http://${host === '0.0.0.0' ? 'localhost' : host}:${actualPort}`);
+    console.log(`   📚 Documentation Index: http://localhost:${actualPort}/docs`);
+    console.log(`   📚 Unified Docs (All Services): http://localhost:${actualPort}/docs/all`);
+    console.log(`   📚 Admin Service Docs: http://localhost:${actualPort}/docs/admin`);
+    console.log(`   📚 Auth Service Docs: http://localhost:${actualPort}/docs/auth`);
+    console.log(`   📚 User Service Docs: http://localhost:${actualPort}/docs/users`);
+    console.log(`   📚 Gateway API Docs: http://localhost:${actualPort}/api`);
+    console.log('═══════════════════════════════════════════════════════');
 }
 
 bootstrap();

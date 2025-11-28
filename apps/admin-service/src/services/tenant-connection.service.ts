@@ -1,10 +1,11 @@
-import {Injectable} from '@nestjs/common';
+import {Injectable, Logger} from '@nestjs/common';
 import {DataSource, DataSourceOptions} from 'typeorm';
 import {Tenant} from "../entities/tenant.entity";
 
 
 @Injectable()
 export class TenantConnectionService {
+    private readonly logger = new Logger(TenantConnectionService.name);
     private connections: Map<string, DataSource> = new Map();
 
     /**
@@ -53,7 +54,7 @@ export class TenantConnectionService {
      * Should be called during application shutdown
      */
     async closeAllConnections(): Promise<void> {
-        console.log('🔄 Closing all tenant database connections...');
+        this.logger.log('🔄 Closing all tenant database connections...');
         let closedCount = 0;
         
         for (const [dbName, connection] of this.connections.entries()) {
@@ -61,14 +62,14 @@ export class TenantConnectionService {
                 if (connection && connection.isInitialized) {
                     await connection.destroy();
                     closedCount++;
-                    console.log(`✅ Closed tenant connection: ${dbName}`);
+                    this.logger.log(`✅ Closed tenant connection: ${dbName}`);
                 }
-            } catch (error) {
-                console.error(`❌ Error closing tenant connection ${dbName}: ${error.message}`);
+            } catch (error: any) {
+                this.logger.error(`❌ Error closing tenant connection ${dbName}: ${error.message}`, error.stack);
             }
         }
         
         this.connections.clear();
-        console.log(`✅ Closed ${closedCount} tenant connection(s)`);
+        this.logger.log(`✅ Closed ${closedCount} tenant connection(s)`);
     }
 }
